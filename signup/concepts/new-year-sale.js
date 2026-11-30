@@ -14,10 +14,12 @@
  * near-black bold headings, the store's red #D10A11 and its logo as it is.
  *
  * With some life (2026-11-30, "den blender nærmest ind med sitet. VI skal lige give den lidt mere spræld, men fint med
- * logo og sådan"): a festive band in the store's red across the top, the logo on a white tab in it so it stands as it
- * is, gold and white confetti and small sparkles in the band and a sheen passing across it; a seal in gold foil with
- * the coming year stamped over the band's edge, and as it lands a pop of confetti from it. The form stays calm and
- * white; the red button glints now and then. On a phone the band and the pop stay, the drifting and the sheen do not.
+ * logo og sådan"), and then New Year rather than Christmas ("kan vi give den lidt mere nytårs vibe"): the band is a
+ * midnight sky with a warm glow of the store's red from below, stars that twinkle and fireworks - a rocket's trail rising
+ * and bursting in gold, red and white - with the logo on a white tab in it so it stands as it is; a seal in gold foil
+ * with the coming year stamped over the band's edge, a ring of sparkler sparks round it, and as it lands a pop of
+ * confetti. The form stays calm and white; the red button glints now and then. On a phone the fireworks go off once as
+ * the card arrives and the sky then stands still.
  *
  * Never "exclusive", "first", "before anyone" or "early access": the sale is on the store for everyone; the email only
  * says when it starts (the user, 2026-11-27). It runs until 3 January (rules.inSeason): once the sale has started,
@@ -26,11 +28,13 @@
 (function () {
   const CHECK = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".3"/><path class="ny-check-path" d="M14 25l7 7 13-15" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ENVELOPE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7.5l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  // confetti drifting in the red band, placed by hand: [left %, top %, colour, shape, turn deg, delay s]
-  const BAND = [[34, 18, "gold", "strip", 24, 0], [42, 70, "white", "dot", 0, 0.8], [50, 26, "gold", "dot", 0, 1.6], [57, 64, "white", "strip", -32, 0.4],
-    [63, 14, "gold", "strip", 62, 1.2], [46, 44, "deep", "strip", -14, 2], [38, 82, "gold", "strip", 40, 2.4], [55, 86, "white", "dot", 0, 1]];
-  // small sparkles in the band: [left %, top %, size px, delay s]
-  const SPARKS = [[30, 30, 10, 0], [61, 72, 8, 1.1], [48, 12, 7, 2.2]];
+  // fireworks in the midnight band, placed by hand: [left %, top %, size px, colour, cycle s, delay s]
+  const FIREWORKS = {
+    desktop: [[40, 40, 66, "gold", 4.4, 0.35], [57, 34, 52, "red", 4.4, 1.2], [70, 46, 60, "white", 4.4, 2.1], [48, 30, 44, "red", 4.4, 3.1]],
+    phone: [[42, 42, 56, "gold", 3, 0.35], [58, 36, 46, "red", 3, 0.9], [69, 48, 52, "white", 3, 1.45]],
+  };
+  // stars: [left %, top %, delay s]
+  const STARS = [[33, 22, 0], [45, 70, 1.3], [52, 16, 0.6], [63, 64, 2], [76, 20, 1], [86, 76, 2.6], [38, 52, 1.8]];
   // the pop of confetti as the seal lands: [angle deg, distance px, colour, shape]
   const POP = Array.from({ length: 16 }, (_, i) => [i * 22.5 + ((i * 7) % 11), 46 + ((i * 13) % 5) * 9, ["gold", "red", "gold", "white", "deep"][i % 5], i % 3 ? "strip" : "dot"]);
   // the celebration after a signup, across the card: [left %, delay s, fall s, colour, shape, sway px]
@@ -51,9 +55,10 @@
 
     const band = el("div", { class: "ny-band" }, [
       el("span", { class: "ny-band-sky", "aria-hidden": "true" }, [
-        ...BAND.map(([x, y, colour, shape, turn, delay]) => el("span", { class: `ny-fleck is-${colour} is-${shape}`, style: `--x:${x}%;--y:${y}%;--turn:${turn}deg;--delay:${delay}s` })),
-        ...SPARKS.map(([x, y, s, delay]) => el("span", { class: "ny-spark", style: `--x:${x}%;--y:${y}%;--s:${s}px;--delay:${delay}s` })),
-        el("span", { class: "ny-sheen" }),
+        ...STARS.map(([x, y, delay]) => el("span", { class: "ny-star", style: `--x:${x}%;--y:${y}%;--delay:${delay}s` })),
+        // each firework: the rocket's trail rising to its point, then a burst and an inner ring of glitter
+        ...FIREWORKS[phone ? "phone" : "desktop"].map(([x, y, size, colour, cycle, delay]) =>
+          el("span", { class: `ny-fw is-${colour}`, style: `--x:${x}%;--y:${y}%;--s:${size}px;--d:${cycle}s;--delay:${delay}s` }, [el("i")])),
       ]),
       // the store's own logo, as its header draws it, on a white tab so it stands as it is
       el("span", { class: "ny-logo-tab" }, [el("img", { class: "ny-logo", src: ctx.asset("brand/westpack-logo.svg"), alt: "", width: "91", height: "50", decoding: "async" })]),
@@ -61,6 +66,7 @@
     const seal = el("span", { class: "ny-seal", "aria-hidden": "true" }, [
       el("span", { class: "ny-pop" }, POP.map(([angle, dist, colour, shape]) =>
         el("span", { class: `ny-bit is-${colour} is-${shape}`, style: `--dx:${(Math.cos(angle * Math.PI / 180) * dist).toFixed(1)}px;--dy:${(Math.sin(angle * Math.PI / 180) * dist).toFixed(1)}px;--turn:${angle * 2}deg` }))),
+      el("span", { class: "ny-seal-sparks" }),
       el("span", { class: "ny-seal-ring" }),
       el("span", { class: "ny-seal-face" }, [el("span", { class: "ny-seal-star", text: "✦" }), el("span", { class: "ny-seal-year", text: String(comingYear(new Date())) })]),
     ]);

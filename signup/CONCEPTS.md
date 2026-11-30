@@ -123,6 +123,15 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   der glider over; seglet i guldfolie stemplet ned over båndets kant med et pop af konfetti, når det lander; en guldkant
   mellem bånd og hvidt; knappen glimter af og til. Overskriften bryder uden om seglet (målt i alle 17 sprog: ingen tekst
   på seglet). Telefonen beholder båndet og poppet, ikke det, der bevæger sig hele tiden.
-- Målt på de rigtige butikker 30/11: computer 384×455 px (13–16 % af skærmen), telefon 44–54 % af højden uden mørk
+- **Nytårsstemning** (30/11, brugeren: "kan vi give den lidt mere nytårs vibe"): båndet er nu nytårsnat i stedet for
+  rødt – en midnatshimmel med stjerner, varmet nedefra af butikkens rød, og fyrværkeri i guld, rød og hvid (en raket
+  stiger, et gnistrende bundt springer ud, glimmer efter). Logoet står uændret på sin hvide fane; seglet i guldfolie har
+  fået stjernekastergnister, der drejer langsomt rundt om det. Nytår, ikke jul: ingen grantræer, sne eller nisser.
+  Telefonen får én runde fyrværkeri, når kortet kommer, og så står himlen stille; ved "reduceret bevægelse" står
+  udspringene stille, halvt tændt, uden raketter. Stadig ingen tekst på seglet i alle 17 sprog.
+- **Cookie-knappen kan komme efter kortet** (DE, computer, 30/11): kortet lå over Cookie Informations knap én gang ud af
+  fem, fordi knappen dukkede op, efter kortet havde målt. Kortet måler nu igen hvert sekund, mens det er fremme, og
+  løfter sig fri inden for et sekund (prøvet ved at tage knappen ud og sætte den ind igen).
+- Målt på de rigtige butikker 30/11: computer 384 px bred (14–17 % af skærmen), telefon 49–58 % af højden uden mørk
   baggrund; intet overlap med cookie-knappen.
 - Teksterne er gpt-5.6's, ingen modersmålslæsning endnu.

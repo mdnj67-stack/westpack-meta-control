@@ -459,7 +459,9 @@
     // be on top and answerable, so while it shows the host keeps its usual place in the stack.
     if (root.parentNode === document.body && document.body.lastElementChild !== root) document.body.appendChild(root);
     restack();
-    clearInterval(stackTimer); stackTimer = setInterval(restack, 1000);
+    // once a second: the stack, and for a card its lift - the store's cookie button can appear after the card has opened
+    // (seen on the DE store 30/11: the card stood over it), and it must never be covered
+    clearInterval(stackTimer); stackTimer = setInterval(() => { restack(); if (nonModal) liftCard(); }, 1000);
     watchViewport();
     ui.wrap.classList.add("is-open");
     track("open");
