@@ -114,6 +114,15 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   glimter af og til, med lidt konfetti ved siden af. Ved tilmelding vender seglet sig, og lidt konfetti falder over kortet.
   På computer står "Westpacks nyhedsbrev" over overskriften; på telefon siger knappen og samtykketeksten det. Telefonens
   konfetti står stille; ved "reduceret bevægelse" står alt. (Samme dag først i Lab'ens creme/grøn – den blev skiftet ud.)
+- **Samme skrift som butikken** (30/11, brugeren: "Vi skal sikre os at vi bruge samme skriftype"): butikkens Inter er en
+  variabel skrift i vægtene 400–700 (aldrig 800). På butikken bruger kortet butikkens eget "Inter"; Lab'ens Preview og
+  alle andre sider bruger de samme filer, hentet fra westpack.com og selv-hostet som "WPS Inter" (`tools/signup/fetch-fonts.js
+  --inter`, byte for byte som butikkens).
+- **Mere spræld** (30/11, brugeren: "den blender nærmest ind med sitet ... lidt mere spræld, men fint med logo"): et
+  festligt bånd i butikkens rød øverst med logoet uændret på en hvid fane, guld- og hvid konfetti, små glimt og et lysskær,
+  der glider over; seglet i guldfolie stemplet ned over båndets kant med et pop af konfetti, når det lander; en guldkant
+  mellem bånd og hvidt; knappen glimter af og til. Overskriften bryder uden om seglet (målt i alle 17 sprog: ingen tekst
+  på seglet). Telefonen beholder båndet og poppet, ikke det, der bevæger sig hele tiden.
 - Målt på de rigtige butikker 30/11: computer 384×455 px (13–16 % af skærmen), telefon 44–54 % af højden uden mørk
   baggrund; intet overlap med cookie-knappen.
 - Teksterne er gpt-5.6's, ingen modersmålslæsning endnu.

@@ -52,6 +52,8 @@
   // Images are cached for 30 days (vercel.json), and a rebuilt image keeps its name, so every asset address carries
   // this version. tools/signup/build-assets.js sets it whenever it writes images.
   const ASSET_VERSION = "202610301319";
+  // fonts.css changed on 2026-11-30 (the store's own Inter added); the link carries this so a year's cache cannot hide it
+  const FONTS_VERSION = "20261130";
 
   // ---------- small utilities ----------
   const now = () => Date.now();
@@ -292,7 +294,8 @@
 
   async function ensureAssets() {
     const head = document.head;
-    if (!document.querySelector('link[data-wps-fonts]')) head.appendChild(el("link", { rel: "stylesheet", href: `${BASE}assets/fonts/fonts.css`, "data-wps-fonts": true }));
+    // fonts.css is cached for a year as immutable (vercel.json): bump FONTS_VERSION whenever it changes
+    if (!document.querySelector('link[data-wps-fonts]')) head.appendChild(el("link", { rel: "stylesheet", href: `${BASE}assets/fonts/fonts.css?v=${FONTS_VERSION}`, "data-wps-fonts": true }));
     await Promise.all([
       loadScript(`${BASE}concepts/${concept}.js`),
       loadCssInto(shadow, `${BASE}westpack-signup.css`),
