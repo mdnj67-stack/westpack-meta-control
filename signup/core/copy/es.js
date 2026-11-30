@@ -121,7 +121,7 @@
     "successBody": "Cuando tengamos algo que merezca abrirse, te escribiremos."
   },
   "new-year-sale": {
-    "peek": "Avísame cuando empiecen",
+    "peek": "Avísame cuando empiecen las rebajas",
     "peekCta": "Abrir",
     "title": "Entérate cuando empiecen las rebajas de Año Nuevo, directamente en tu bandeja de entrada.",
     "proof": "Más de 20.000 personas de Europa y Estados Unidos ya reciben el newsletter.",

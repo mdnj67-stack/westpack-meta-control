@@ -514,6 +514,14 @@ function marketRows(funnel, klaviyo) {
   return rows;
 }
 
+// The teaser (the tab a closed card leaves in the corner) is counted on its own: it is not a new "Shown", and its signups
+// are already in "Signed up" above.
+function teaserLines(concepts) {
+  const lines = concepts.filter(([, b]) => b.teaser && (b.teaser.shown || b.teaser.opened || b.teaser.dismissed || b.teaser.subscribed))
+    .map(([id, b]) => `<p class="signup-teaser-line"><strong>${escapeHtml(conceptName(id))}, the teaser in the corner:</strong> shown to ${count(b.teaser.shown)} after they closed the card · opened again by ${count(b.teaser.opened)} · ${count(b.teaser.subscribed)} signed up through it · ${count(b.teaser.dismissed)} closed it. Its signups are in Signed up above; the teaser itself is not counted as Shown.</p>`);
+  return lines.join("");
+}
+
 function funnelRow(name, b) {
   return `<tr>
     <td><strong>${escapeHtml(name)}</strong></td>
@@ -591,7 +599,7 @@ function renderSignups() {
         <p class="wp-section-description">Who signed up is in Klaviyo; this page counts, it never holds an email address.</p></div></div>
       ${d.latest?.length ? `<div class="wp-table-wrap"><table class="wp-table">
         <thead><tr><th>When</th><th>Market</th><th>Experience</th><th>Device</th><th>Page</th><th class="is-numeric">Time to sign up</th></tr></thead>
-        <tbody>${d.latest.map((x) => `<tr><td>${escapeHtml(formatTime(x.at))}</td><td><strong>${escapeHtml(x.market)}</strong></td><td>${escapeHtml(conceptName(x.concept))}</td><td>${escapeHtml(DEVICE_WORDS[x.device] || x.device || "–")}</td><td>${escapeHtml(PAGE_TYPES[x.page] || x.page || "–")}</td><td class="is-numeric">${x.seconds == null ? "–" : `${x.seconds} s`}</td></tr>`).join("")}</tbody>
+        <tbody>${d.latest.map((x) => `<tr><td>${escapeHtml(formatTime(x.at))}</td><td><strong>${escapeHtml(x.market)}</strong></td><td>${escapeHtml(conceptName(x.concept))}${x.via === "teaser" ? " · via the teaser" : ""}</td><td>${escapeHtml(DEVICE_WORDS[x.device] || x.device || "–")}</td><td>${escapeHtml(PAGE_TYPES[x.page] || x.page || "–")}</td><td class="is-numeric">${x.seconds == null ? "–" : `${x.seconds} s`}</td></tr>`).join("")}</tbody>
       </table></div>` : '<p class="signup-empty">No signups in this window.</p>'}
     </section>
 
@@ -611,7 +619,7 @@ function renderSignups() {
       ${concepts.length ? `<div class="wp-table-wrap"><table class="wp-table">
         <thead><tr><th>Experience</th><th class="is-numeric">Shown</th><th class="is-numeric">Opened</th><th class="is-numeric">Interacted</th><th class="is-numeric">Typed email</th><th class="is-numeric">Signed up</th><th class="is-numeric">Per shown</th><th class="is-numeric">Per opened</th><th class="is-numeric">Median time</th></tr></thead>
         <tbody>${concepts.map(([id, b]) => funnelRow(conceptName(id), b)).join("")}</tbody>
-      </table></div>` : '<p class="signup-empty">Nobody was shown an experience in this window.</p>'}
+      </table></div>${teaserLines(concepts)}` : '<p class="signup-empty">Nobody was shown an experience in this window.</p>'}
     </section>`;
 }
 
@@ -666,9 +674,18 @@ function previewMarket() {
 }
 
 // The page a store visitor gets, with the experience opened at once. Never tracked: a preview is not a visitor.
+function previewHasTeaser() {
+  return Boolean((state.status?.concepts || []).find((c) => c.id === previewConcept())?.teaser);
+}
+
+function previewOpen() {
+  const p = state.preview;
+  return p.open === "teaser" && !previewHasTeaser() ? "1" : p.open;
+}
+
 function previewSrc() {
   const p = state.preview;
-  const q = new URLSearchParams({ market: p.market, concept: previewConcept(), open: p.open, reset: "1", track: "" });
+  const q = new URLSearchParams({ market: p.market, concept: previewConcept(), open: previewOpen(), reset: "1", track: "" });
   if (p.submit !== "test") q.set("dry", "1");
   return `/signup/preview/frame.html?${q}`;
 }
@@ -698,8 +715,9 @@ function renderPreviewControls() {
     <div class="signup-preview-row">
       <span class="signup-env-label">Opens as</span>
       <div class="wp-segment" role="radiogroup" aria-label="Opens as">
-        <button class="wp-segment-item ${p.open === "1" ? "active" : ""}" type="button" role="radio" aria-checked="${p.open === "1"}" data-preview-open="1">The experience</button>
-        <button class="wp-segment-item ${p.open === "peek" ? "active" : ""}" type="button" role="radio" aria-checked="${p.open === "peek"}" data-preview-open="peek">Phone card first</button>
+        <button class="wp-segment-item ${previewOpen() === "1" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "1"}" data-preview-open="1">The experience</button>
+        ${previewHasTeaser() ? `<button class="wp-segment-item ${previewOpen() === "teaser" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "teaser"}" data-preview-open="teaser">Teaser in the corner</button>` : ""}
+        <button class="wp-segment-item ${previewOpen() === "peek" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "peek"}" data-preview-open="peek">Phone card first</button>
       </div>
     </div>
     <div class="signup-preview-row">
@@ -711,7 +729,7 @@ function renderPreviewControls() {
     </div>
     <p class="signup-preview-note">${p.submit === "test"
       ? "A signup here really reaches Klaviyo: the TEST list in the DK account, never a newsletter. It shows up under Signups → Staging &amp; tests. Klaviyo's bot protection may suppress repeated test signups from one machine."
-      : "Dry run: the signup is answered as Klaviyo would answer it, and nothing is sent."} ${p.open === "peek" ? "On a phone the experience never opens by itself: the card slides in and the experience opens when it is tapped." : ""}</p>
+      : "Dry run: the signup is answered as Klaviyo would answer it, and nothing is sent."} ${previewOpen() === "peek" ? "On a phone the experience never opens by itself: the card slides in and the experience opens when it is tapped." : ""}${previewOpen() === "teaser" ? "The teaser is what a visitor keeps in the corner after closing the card without signing up, on this page and the next ones until its x. A tap opens the card again." : ""}${previewOpen() === "1" && previewHasTeaser() ? "Close the card without signing up to see the teaser it leaves in the corner." : ""}</p>
     <div class="wp-button-group">
       <button class="wp-button is-primary is-sm" type="button" data-preview-again>Show again</button>
       <a class="wp-button is-sm" href="${STAGING_ORIGIN}/${escapeHtml(market.code)}/?wps=${escapeHtml(concept)}" target="_blank" rel="noopener" title="${stagingTagged ? "Opens the experience on the real staging store, on the TEST list" : "The staging store for this market does not carry the tag (by the last store check)"}">On the staging store ↗</a>
@@ -768,7 +786,7 @@ function renderPreview({ reload = false } = {}) {
   fitPreview();
 }
 
-const STEP_WORDS = { open: "Opened", peek_shown: "Phone card shown", peek_dismissed: "Card dismissed", email_focus: "Clicked into the email field", email_invalid: "Typed an address that is not valid", submit: "Pressed sign up", subscribed: "Signed up", submit_error: "Signup failed", name_typed: "Typed a brand name", result: "Reached the result", tool_brand: "Opened Your brand", tool_box: "Opened Packaging", tool_foil: "Opened Foil", tool_type: "Opened Lettering" };
+const STEP_WORDS = { open: "Opened", peek_shown: "Phone card shown", peek_dismissed: "Card dismissed", teaser_shown: "Teaser shown in the corner", teaser_dismissed: "Teaser closed with its x", email_focus: "Clicked into the email field", email_invalid: "Typed an address that is not valid", submit: "Pressed sign up", subscribed: "Signed up", submit_error: "Signup failed", name_typed: "Typed a brand name", result: "Reached the result", tool_brand: "Opened Your brand", tool_box: "Opened Packaging", tool_foil: "Opened Foil", tool_type: "Opened Lettering" };
 
 function onPreviewMessage(event) {
   const frame = byId("signup-lab-preview-stage")?.querySelector("iframe");

@@ -6818,6 +6818,14 @@ body[data-workspace="signup"] .subnav-button.active .wp-nav-icon {
   font-size: var(--wp-text-xs);
 }
 
+/* the teaser's own figures, under the experience table */
+.signup-teaser-line {
+  margin: var(--wp-space-2, 8px) 0 0;
+  color: var(--wp-text-muted);
+  font-size: var(--wp-text-xs);
+}
+.signup-teaser-line strong { color: var(--wp-text); font-weight: 600; }
+
 .signup-toolbar .signup-window {
   margin-left: auto;
 }

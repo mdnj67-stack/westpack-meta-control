@@ -27,7 +27,7 @@
 </picture>
 <div class="filler"></div>
 <script>
-  // ?market=<store code>&concept=<id>&open=1|peek&lang=..&reset=1 - the preview controls drive this page through the URL
+  // ?market=<store code>&concept=<id>&open=1|peek|teaser&lang=..&reset=1 - the preview controls drive this page through the URL
   (function () {
     var q = new URLSearchParams(location.search);
     if (q.get("reset") === "1") { try { localStorage.removeItem("wps:v1"); sessionStorage.removeItem("wps:session:v1"); } catch (e) {} }
@@ -48,6 +48,7 @@
       W.ready.then(function () {
         var mode = q.get("open") || "1";
         if (mode === "peek") W.peek(q.get("concept"));
+        else if (mode === "teaser") W.teaser(q.get("concept"));
         else if (mode !== "0") setTimeout(function () { W.open(q.get("concept"), "preview"); }, Number(q.get("delay") || 400));
       });
     };

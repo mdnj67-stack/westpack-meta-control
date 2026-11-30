@@ -135,6 +135,17 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   tikker en sekundviser i butikkens rød; ved tilmelding går viserne til tolv, sekundviseren træder til side, og seglet
   slår (et lille pulsslag med et blus af gnisterne) i stedet for at vende sig. Det ældre punkt ovenfor om "det kommende
   år" gælder ikke længere.
+- **Teaseren i hjørnet** (30/11, brugeren: "en teaser som ligger dernede i hjørnet hvis man lukker pop-uppen"): lukkes
+  kortet uden svar, bliver en lille midnatsfane med seglet og én linje (`peek` i teksterne) stående nederst til venstre,
+  hvor kortet var – ét tryk åbner kortet igen med hele samtykketeksten. En lukning betyder "ikke nu"; kortet selv holder
+  sig væk i sin pause (14/45/120 dage), og teaseren er vejen ind imens, uden at kortet kommer af sig selv. Reglerne
+  (`rules.teaserAllowed`, kun for oplevelserne i `TEASER_CONCEPTS` – i dag kun Nytårsudsalg): den hører til den seneste
+  lukning og står på de næste sider, så længe pausen løber; dens × fjerner den, til kortet er vist og lukket igen; aldrig
+  efter en tilmelding, for en der kom fra en mail eller er kendt af Klaviyo, og aldrig i kurv/checkout. Den løfter sig fri
+  af cookie-knappen og er smal nok til at lade chat-boblen til højre være. Tælles én gang pr. besøg (ikke pr. sidevisning);
+  i biblen tælles den for sig – den er ikke en ny "Shown", og tilmeldinger gennem den står under "Signed up".
+  Prøvet på DE computer, DK iPhone og en 360 px Android: kort → luk → teaser; næste side: teaser, intet kort; tryk → kortet;
+  luk → teaser igen; × → væk; næste side: ingenting.
 - **Cookie-knappen kan komme efter kortet** (DE, computer, 30/11): kortet lå over Cookie Informations knap én gang ud af
   fem, fordi knappen dukkede op, efter kortet havde målt. Kortet måler nu igen hvert sekund, mens det er fremme, og
   løfter sig fri inden for et sekund (prøvet ved at tage knappen ud og sætte den ind igen).

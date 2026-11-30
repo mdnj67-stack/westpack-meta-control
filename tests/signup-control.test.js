@@ -409,7 +409,7 @@ test("the page confirms anything that reaches live visitors or Klaviyo, proves w
   // what the stores are served is read the way a store reads it
   assert.match(ui, /call\("\/api\/signup\/control", \{ query: \{ action: "config" \}, cache: "no-store" \}\)/);
   // the preview frame is told not to track: a preview is not a visitor
-  assert.match(ui, /const q = new URLSearchParams\(\{ market: p\.market, concept: previewConcept\(\), open: p\.open, reset: "1", track: "" \}\);/);
+  assert.match(ui, /const q = new URLSearchParams\(\{ market: p\.market, concept: previewConcept\(\), open: previewOpen\(\), reset: "1", track: "" \}\);/);
   assert.match(read("signup/preview/frame.html"), /if \(q\.has\("track"\)\) s\.dataset\.track = q\.get\("track"\);/);
   // the signups view opens on live only when live is on
   assert.match(ui, /return state\.status\?\.control\?\.live\?\.on \? "live" : "test";/);

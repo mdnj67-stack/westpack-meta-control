@@ -458,3 +458,73 @@ test("the shell's non-modal card is only for an experience that asks for it; Log
   const css = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.css"), "utf8");
   assert.match(css, /\.wps\.is-nonmodal \.wps-overlay \{ display: none; \}/);
 });
+
+test("the teaser: a closed New Year card leaves a tab in the corner for its cool-down, until its x or a signup", () => {
+  // the user, 2026-11-30: "Kan vi lave sådan en teaser som ligger dernede i hjørnet hvis man lukker pop-uppen"
+  const t0 = Date.UTC(2026, 11, 10, 9);
+  const closed = { v: 1, closes: 1, lastCloseAt: t0, lastCloseConcept: "new-year-sale" };
+  const ctx = (over) => Object.assign({ now: t0 + DAY, concept: "new-year-sale" }, over);
+  assert.deepEqual(R.TEASER_CONCEPTS, ["new-year-sale"], "only the New Year card leaves one");
+  assert.equal(R.teaserAllowed(closed, ctx()), true, "the day after a close");
+  assert.equal(R.teaserAllowed(closed, ctx({ now: t0 + 13 * DAY })), true, "still inside the first close's 14 days");
+  assert.equal(R.teaserAllowed(closed, ctx({ now: t0 + 14 * DAY })), false, "the card itself may come back then");
+  assert.equal(R.teaserAllowed(Object.assign({}, closed, { closes: 2 }), ctx({ now: t0 + 30 * DAY })), true, "a second close keeps it 45 days");
+  assert.equal(R.teaserAllowed({ v: 1, closes: 0 }, ctx()), false, "never before a close");
+  assert.equal(R.teaserAllowed(Object.assign({}, closed, { teaserDismissedAt: t0 + 3600000 }), ctx()), false, "its x ends it");
+  assert.equal(R.teaserAllowed(Object.assign({}, closed, { teaserDismissedAt: t0 - DAY }), ctx()), true, "an x from before the last close does not");
+  assert.equal(R.teaserAllowed(Object.assign({}, closed, { subscribedAt: t0 }), ctx()), false, "never after a signup");
+  assert.equal(R.teaserAllowed(Object.assign({}, closed, { lastCloseConcept: "logo-studio" }), ctx()), false, "only for the card that was closed");
+  assert.equal(R.teaserAllowed(Object.assign({}, closed, { lastCloseConcept: "logo-studio" }), ctx({ concept: "logo-studio" })), false, "Logo studio leaves none");
+  assert.equal(R.teaserAllowed(closed, ctx({ excludedPath: true })), false, "not on cart, checkout or the other avoided pages");
+  assert.equal(R.teaserAllowed(closed, ctx({ identified: true })), false, "not for someone Klaviyo knows");
+  assert.equal(R.teaserAllowed(closed, ctx({ emailVisit: true })), false, "not for a visitor from an email");
+  // its records reach the funnel
+  const rec = R.sanitizeTracking({ env: "live", market: "DK", concept: "new-year-sale", device: "mobile", trigger: "teaser", outcome: "teaser_dismissed", steps: [{ n: "teaser_shown", t: 0 }] });
+  assert.equal(rec.trigger, "teaser");
+  assert.equal(rec.outcome, "teaser_dismissed");
+});
+
+test("the teaser in the shell: after a close without an answer, counted once a session, clear of the cookie button", () => {
+  const shell = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.js"), "utf8");
+  assert.match(shell, /state\.lastCloseConcept = concept/, "a close records which card was closed");
+  assert.match(shell, /if \(!subscribed && reason !== "link"\) setTimeout\(showTeaser/, "never after a signup or a link");
+  assert.match(shell, /function showTeaser\(force\) \{\s*if \(ui\.teaser \|\| isOpen \|\| !\(force === true \? R\.TEASER_CONCEPTS\.includes\(concept\) : teaserOk\(\)\)\) return;/, "the rule decides every time, except in the Lab's Preview");
+  assert.match(shell, /if \(!sn\.teaserCounted\) \{/, "one record a session, not one a page view");
+  assert.match(shell, /function liftTeaser\(\)[\s\S]*?elementFromPoint[\s\S]*?--wps-tlift/, "it rises clear of what is fixed at the foot");
+  assert.match(shell, /if \(verdict\.ok\) \{ arm\(\); return; \}[\s\S]*?if \(!teaserOk\(\)\) return;/, "later pages show it while the card cools down");
+  assert.match(shell, /onclick: \(\) => \{ hideTeaser\(\); open\("teaser"\); \}/, "a tap opens the card with its consent sentence");
+  const css = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.css"), "utf8");
+  assert.match(css, /\.wps-teaser \{[^}]*max-width: calc\(100vw - 108px\)/, "on a phone it leaves the chat bubble on the right alone");
+});
+
+test("the funnel: a teaser is not a new exposure, but its signups are the experience's", () => {
+  const { aggregate } = require("../server/signup/funnel-store");
+  const rec = (trigger, steps, outcome) => ({ concept: "new-year-sale", trigger, outcome, device: "desktop", market: "DE", steps: steps.map((n, i) => ({ n, t: i * 1000 })), errors: [] });
+  const out = aggregate([
+    rec("delay", ["open", "close_button"], "closed"),
+    rec("delay", ["open", "email_focus", "submit", "subscribed"], "subscribed"),
+    rec("teaser", ["teaser_shown", "open", "email_focus", "submit", "subscribed"], "subscribed"),
+    rec("teaser", ["teaser_shown", "teaser_dismissed"], "teaser_dismissed"),
+    rec("teaser", ["teaser_shown"], "not_opened"),
+  ]);
+  const b = out.concepts["new-year-sale"];
+  assert.equal(b.exposures, 2, "the card was shown twice");
+  assert.equal(b.opened, 2);
+  assert.equal(b.subscribed, 2, "one from the card, one through the teaser");
+  assert.equal(b.subscribedPerExposure, 1);
+  assert.deepEqual(b.teaser, { shown: 3, opened: 1, dismissed: 1, subscribed: 1 });
+  assert.equal(out.byMarket.DE.exposures, 2);
+  assert.equal(out.byMarket.DE.subscribed, 2);
+});
+
+test("the Lab's Preview can show the teaser: a button for an experience that has one, and the frame answers it", () => {
+  // the user, 2026-11-30: "jeg kan ike se teaseren i preview i sign up lab"
+  const { CONCEPTS } = require("../server/signup/control");
+  assert.deepEqual(CONCEPTS.filter((c) => c.teaser).map((c) => c.id), R.TEASER_CONCEPTS, "the Lab knows which experiences leave a teaser");
+  const frame = fs.readFileSync(path.join(ROOT, "signup", "preview", "frame.html"), "utf8");
+  assert.match(frame, /else if \(mode === "teaser"\) W\.teaser\(q\.get\("concept"\)\);/);
+  const shell = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.js"), "utf8");
+  assert.match(shell, /teaser\(id\) \{[^}]*showTeaser\(OPTS\.mode === "preview"\)/, "only a preview skips the close before it");
+  const view = fs.readFileSync(path.join(ROOT, "src", "signup-lab.js"), "utf8");
+  assert.match(view, /previewHasTeaser\(\) \? `<button[^`]*data-preview-open="teaser">Teaser in the corner<\/button>` : ""/);
+});

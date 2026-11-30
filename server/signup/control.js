@@ -33,7 +33,7 @@ const STORE_CHECK_FRESH_MS = 10 * 60 * 1000;
 const CONCEPTS = [
   { id: "logo-studio", name: "Logo studio", line: "Your brand name in foil on six real Westpack lids, live.", image: "/signup/cards/logo-studio.jpg" },
   { id: "pack-and-ship", name: "Pack & ship", line: "The email address is printed on a shipping label.", image: "/signup/assets/ship/mailer-720.webp" },
-  { id: "new-year-sale", name: "New Year sale", line: "Get told when the New Year sale starts, straight to your inbox. Runs until 3 January; after that the stores show Logo studio.", image: "/signup/assets/logo/proof-14-360.webp" }
+  { id: "new-year-sale", name: "New Year sale", teaser: true, line: "Get told when the New Year sale starts, straight to your inbox. Runs until 3 January; after that the stores show Logo studio.", image: "/signup/assets/logo/proof-14-360.webp" }
 ];
 
 // The one line that goes on every store (signup/IMPLEMENTERING.md), and where it goes.
@@ -234,7 +234,8 @@ function behaviour() {
       : `Never opens by itself: a small card slides in after ${s(phoneFirst.delayMs)} (${s(phoneLater.delayMs)} on later pages), and the experience opens when it is tapped. A dismissed card stays away ${rules.SUPPRESSION.peekDismissedDays} days.` },
     { label: "Never on", text: "Cart, checkout, the customer account, the wishlist, search, the newsletter page and sale or outlet pages." },
     { label: "Never for", text: `Someone who signed up, someone who came from one of our emails (and for ${rules.SUPPRESSION.emailVisitorDays} days after), someone Klaviyo already knows, and anyone who has seen it this session. It waits for the cookie banner to be answered.` },
-    { label: "After a close", text: `Away ${days[0]} days, after a second close ${days[1]} days, after a third ${days[2]} days.` }
+    { label: "After a close", text: `Away ${days[0]} days, after a second close ${days[1]} days, after a third ${days[2]} days.` },
+    { label: "The teaser", text: `${rules.TEASER_CONCEPTS.map((id) => (CONCEPTS.find((c) => c.id === id) || { name: id }).name).join(", ")} only: a closed card leaves a small tab in the bottom left corner, one tap back to it. It stays on later pages until its x is pressed or the card may open again, and never covers the cookie button.` }
   ];
 }
 

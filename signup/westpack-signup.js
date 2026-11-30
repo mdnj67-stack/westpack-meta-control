@@ -98,6 +98,7 @@
   // ---------- state ----------
   let R, M, market, COPY, concept, device, plan, reducedMotion;
   let state, root, shadow, ui = {}, mounted = null, isOpen = false, peekShown = false, exposure = null, lastFocus = null;
+  let knownToKlaviyo = false;
   const concepts = {};
   const listeners = {};
   const emit = (name, detail) => { (listeners[name] || []).forEach((fn) => { try { fn(detail); } catch (e) { /* listener error */ } }); };
@@ -368,6 +369,84 @@
     if (lift) p.style.bottom = `${Math.round(lift)}px`;
   }
 
+  // ---------- teaser: the tab a closed card leaves in the corner (rules.teaserAllowed says when) ----------
+  let teaserTimer = 0;
+  function teaserOk() {
+    return Boolean(state && market) && R.teaserAllowed(state, {
+      now: now(), concept, excludedPath: R.isExcludedPath(location.pathname), emailVisit: R.isEmailVisit(location.search), identified: knownToKlaviyo,
+    });
+  }
+  // force: the Lab's Preview shows the tab at once, without a close before it (only for an experience that has one)
+  async function showTeaser(force) {
+    if (ui.teaser || isOpen || !(force === true ? R.TEASER_CONCEPTS.includes(concept) : teaserOk())) return;
+    if (!shadow) buildShell();
+    await ensureAssets();
+    if (ui.teaser || isOpen) return;
+    ui.wrap.setAttribute("data-concept", concept);
+    const def = concepts[concept] || {};
+    const visual = def.teaserVisual ? def.teaserVisual(context()) : null;
+    ui.teaser = el("div", { class: "wps-teaser", role: "region", "aria-label": COPY.shell.dialogLabel }, [
+      el("button", { class: "wps-teaser-main", type: "button", onclick: () => { hideTeaser(); open("teaser"); } }, [
+        visual ? el("span", { class: "wps-teaser-visual", "aria-hidden": "true" }, [visual]) : null,
+        el("span", { class: "wps-teaser-line", text: COPY[concept].peek }),
+      ]),
+      el("button", { class: "wps-teaser-x", type: "button", "aria-label": COPY.shell.peekDismiss, onclick: dismissTeaser }, [svg(ICON_CLOSE)]),
+    ]);
+    ui.wrap.appendChild(ui.teaser);
+    // counted once a session: a tab that stands on every page would otherwise be one record per page view
+    const sn = session();
+    if (!sn.teaserCounted) {
+      sn.teaserCounted = true; saveSession(sn);
+      if (!exposure || exposure.flushed) startExposure("teaser");
+      track("teaser_shown");
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!ui.teaser) return;
+      ui.teaser.classList.add("is-in");
+      setTimeout(liftTeaser, reducedMotion ? 0 : 500);
+    }));
+    // the cookie button can arrive after the tab, as it can after a card
+    clearInterval(teaserTimer); teaserTimer = setInterval(liftTeaser, 1000);
+    window.addEventListener("resize", liftTeaser);
+    emit("teaser", { concept });
+  }
+  function hideTeaser() {
+    clearInterval(teaserTimer); teaserTimer = 0;
+    window.removeEventListener("resize", liftTeaser);
+    if (!ui.teaser) return;
+    const t = ui.teaser; ui.teaser = null; t.classList.remove("is-in");
+    setTimeout(() => t.remove(), reducedMotion ? 0 : 320);
+  }
+  function dismissTeaser() {
+    state.teaserDismissedAt = now(); saveState();
+    if (!exposure || exposure.flushed) startExposure("teaser");
+    track("teaser_dismissed");
+    flush("teaser_dismissed");
+    hideTeaser();
+  }
+  // Whatever the store keeps fixed at the foot of the view where the tab stands - the cookie button above us, or a
+  // bar under us - the tab rises clear of it. The tab is a few centimetres wide and stands in the left corner, so
+  // unlike a card it never has to climb over the chat bubble on the right.
+  function liftTeaser() {
+    const t = ui.teaser;
+    if (!t || !t.classList.contains("is-in")) return;
+    // its own variable: the card writes --wps-lift on the whole shell, and the tab must not inherit the card's lift
+    t.style.setProperty("--wps-tlift", "0px");
+    t.style.pointerEvents = "none";
+    const r = t.getBoundingClientRect();
+    let lift = 0;
+    for (const [x, y] of [[r.left + 6, r.bottom - 6], [r.right - 6, r.bottom - 6], [r.left + 6, r.top + 6], [r.right - 6, r.top + 6]]) {
+      let n = document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, x)), Math.max(0, Math.min(innerHeight - 1, y)));
+      if (!n || n === root) continue;
+      while (n && n !== document.body && n !== document.documentElement && !/^(fixed|sticky)$/.test(getComputedStyle(n).position)) n = n.parentElement;
+      if (!n || n === document.body || n === document.documentElement) continue;
+      const b = n.getBoundingClientRect();
+      if (b.top > innerHeight * 0.5 && b.height < innerHeight * 0.4) lift = Math.max(lift, r.bottom - b.top + 8);
+    }
+    t.style.pointerEvents = "";
+    if (lift > 0) t.style.setProperty("--wps-tlift", `${Math.round(lift)}px`);
+  }
+
   // ---------- the visual viewport: where the sheet can be while a phone's keyboard is up ----------
   // A phone's keyboard shrinks the visual viewport, not the page, so a sheet pinned to the page's bottom ends up under
   // it. While open on a phone or tablet the shell writes the visual viewport's height and offset on .wps, and sets
@@ -440,6 +519,7 @@
   async function open(trigger) {
     if (isOpen) return;
     isOpen = true;
+    if (ui.teaser) hideTeaser();
     if (!shadow) buildShell();
     if (!exposure || exposure.flushed) startExposure(trigger || "manual");
     const s = session(); s.shown = true; saveSession(s);
@@ -481,7 +561,7 @@
     if (!isOpen) return;
     isOpen = false;
     const subscribed = Boolean(state.subscribedAt);
-    if (!subscribed && reason !== "link") { state.closes = (state.closes || 0) + 1; state.lastCloseAt = now(); saveState(); }
+    if (!subscribed && reason !== "link") { state.closes = (state.closes || 0) + 1; state.lastCloseAt = now(); state.lastCloseConcept = concept; saveState(); }
     track(`close_${reason || "button"}`);
     flush(subscribed ? "subscribed" : reason === "link" ? "link" : "closed");
     ui.wrap.classList.remove("is-open");
@@ -498,6 +578,8 @@
     // focus goes back only if it was moved here: a card took none unless the visitor clicked into it
     try { if (lastFocus && lastFocus.focus && (!nonModal || shadow.activeElement)) lastFocus.focus({ preventScroll: true }); } catch (e) { /* element gone */ }
     emit("close", { reason, subscribed });
+    // a card closed without an answer may leave its teaser in the corner, once the card has gone
+    if (!subscribed && reason !== "link") setTimeout(showTeaser, reducedMotion ? 0 : 460);
   }
 
   // ---------- consent banner and Klaviyo identification ----------
@@ -595,6 +677,7 @@
     if (!OPTS.autostart) return;
 
     const identified = await klaviyoIdentified();
+    knownToKlaviyo = identified;
     const check = () => R.eligibility(state, {
       now: now(), excludedPath: R.isExcludedPath(location.pathname), emailVisit: R.isEmailVisit(location.search),
       identified, shownThisSession: Boolean(session().shown), consentBannerOpen: consentBannerOpen(),
@@ -603,7 +686,11 @@
     // the cookie banner sits at the top of the page's stack; wait for the visitor's choice, then start counting
     while (!verdict.ok && verdict.retry) { await new Promise((r) => setTimeout(r, 1000)); verdict = check(); }
     emit("eligibility", verdict);
-    if (verdict.ok) arm();
+    if (verdict.ok) { arm(); return; }
+    // the card stays away for its cool-down; a teaser left by the last close stands in the corner meanwhile
+    if (!teaserOk()) return;
+    while (consentBannerOpen()) await new Promise((r) => setTimeout(r, 1000));
+    setTimeout(showTeaser, 1500);
   }
 
   window.addEventListener("pagehide", () => { if (exposure && !exposure.flushed) flush(isOpen ? "abandoned" : peekShown ? "abandoned" : "not_opened"); });
@@ -613,6 +700,7 @@
     registerConcept(id, def) { concepts[id] = def; },
     open(id, trigger) { if (id && R.CONCEPT_IDS.includes(id)) concept = id; return open(trigger || "manual"); },
     peek(id) { if (id && R.CONCEPT_IDS.includes(id)) concept = id; return showPeek(); },
+    teaser(id) { if (id && R.CONCEPT_IDS.includes(id)) concept = id; return showTeaser(OPTS.mode === "preview"); },
     close, on(name, fn) { (listeners[name] = listeners[name] || []).push(fn); },
     reset() { local.remove("wps:v1"); sess.remove("wps:session:v1"); },
     get state() { return state; }, get market() { return market; }, get concept() { return concept; },

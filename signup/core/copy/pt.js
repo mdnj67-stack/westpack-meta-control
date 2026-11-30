@@ -121,7 +121,7 @@
     "successBody": "Escrevemos-lhe quando houver algo que valha a pena abrir."
   },
   "new-year-sale": {
-    "peek": "Avise-me quando começarem",
+    "peek": "Avise-me quando começarem os saldos",
     "peekCta": "Abrir",
     "title": "Saiba quando começam os saldos de Ano Novo — diretamente na sua caixa de entrada.",
     "proof": "Mais de 20 000 pessoas na Europa e nos EUA já recebem a newsletter.",

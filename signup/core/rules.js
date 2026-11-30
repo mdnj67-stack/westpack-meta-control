@@ -107,6 +107,28 @@
     return from <= to ? md >= from && md <= to : md >= from || md <= to;
   }
 
+  /**
+   * The teaser: a small tab in the corner that a closed card leaves behind (the user, 2026-11-30: "sådan en teaser som
+   * ligger dernede i hjørnet hvis man lukker pop-uppen"). A close means "not now", and the card itself stays away for
+   * its cool-down; the teaser is the way back in, one tap from the corner, without the card coming back by itself.
+   * Only the experiences listed here leave one. It belongs to the last close: it shows on later pages while that
+   * close's cool-down runs (after that the card itself may come back), only for the experience that was closed, and
+   * its own x ends it until the card has been shown and closed again. Never for someone who signed up, came from an
+   * email, is known to Klaviyo, or on a page the experiences avoid.
+   */
+  const TEASER_CONCEPTS = ["new-year-sale"];
+  function teaserAllowed(state, ctx) {
+    if (!TEASER_CONCEPTS.includes(ctx.concept)) return false;
+    if (!state || state.subscribedAt || !state.lastCloseAt) return false;
+    if (state.lastCloseConcept !== ctx.concept) return false;
+    if (state.teaserDismissedAt && state.teaserDismissedAt >= state.lastCloseAt) return false;
+    const cd = cooldownDays(state.closes);
+    if (!cd || ctx.now - state.lastCloseAt >= cd * DAY) return false;
+    if (ctx.excludedPath || ctx.emailVisit || ctx.identified) return false;
+    if (state.emailVisitAt && ctx.now - state.emailVisitAt < SUPPRESSION.emailVisitorDays * DAY) return false;
+    return true;
+  }
+
   function peekAllowed(state, now) {
     return !(state.peekDismissedAt && now - state.peekDismissedAt < SUPPRESSION.peekDismissedDays * DAY);
   }
@@ -237,8 +259,8 @@
   const ENUMS = {
     env: ["live", "preview", "test"],
     device: ["mobile", "tablet", "desktop"],
-    trigger: ["delay", "exit", "peek", "manual", "preview"],
-    outcome: ["subscribed", "closed", "abandoned", "error", "link", "peek_dismissed", "not_opened"],
+    trigger: ["delay", "exit", "peek", "manual", "preview", "teaser"],
+    outcome: ["subscribed", "closed", "abandoned", "error", "link", "peek_dismissed", "not_opened", "teaser_dismissed"],
   };
   const TOKEN = /^[a-z0-9][a-z0-9_.-]{0,47}$/i;
 
@@ -283,7 +305,7 @@
   const api = {
     VERSION, SOURCE, CONCEPT_IDS, CONCEPT_SEASONS, inSeason, STATE_KEY, SESSION_KEY, KLAVIYO_REVISION, SUPPRESSION, PROPERTY_WHITELIST,
     resolveMarket, isExcludedPath, pageType, isEmailVisit, deviceClass, freshState, parseState, cooldownDays,
-    eligibility, peekAllowed, triggerPlan, pickConcept, assignConcept, isValidEmail, normaliseEmail,
+    eligibility, TEASER_CONCEPTS, teaserAllowed, peekAllowed, triggerPlan, pickConcept, assignConcept, isValidEmail, normaliseEmail,
     cleanProperties, buildSubscription, buildCompletionEvent, sanitizeTracking, consentParts, stripUrl,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

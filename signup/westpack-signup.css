@@ -101,6 +101,21 @@
 .wps-peek-x:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 @media (min-width: 760px) { .wps-peek { left: 24px; right: auto; width: 400px; } }
 
+/* ---------- teaser: the tab a closed card leaves in the corner (an experience styles its own look) ---------- */
+/* bottom left, where the card was; narrow enough on a phone to leave the chat bubble on the right alone */
+.wps-teaser {
+  position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--wps-tlift, 0px)); max-width: calc(100vw - 108px);
+  display: flex; align-items: center; transform: translateY(calc(100% + 30px)); opacity: 0;
+  transition: transform 460ms var(--wps-ease-out), opacity 240ms ease;
+}
+.wps-teaser.is-in { transform: none; opacity: 1; }
+.wps-teaser-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wps-teaser-line { min-width: 0; }
+.wps-teaser-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.wps-teaser-x svg { width: 14px; height: 14px; }
+@media (min-width: 760px) { .wps-teaser { left: 24px; bottom: calc(24px + var(--wps-tlift, 0px)); max-width: 360px; } }
+.wps[data-reduced="true"] .wps-teaser { transform: none !important; }
+
 /* ---------- typography shared by every experience ---------- */
 .wps-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--wps-green); margin: 0 0 10px; }
 .wps-title { font-family: var(--wps-display); font-weight: 560; font-size: clamp(26px, 6.4vw, 38px); line-height: 1.04; letter-spacing: -0.015em; margin: 0 0 10px; font-variation-settings: "SOFT" 30, "WONK" 0, "opsz" 72; text-wrap: balance; }

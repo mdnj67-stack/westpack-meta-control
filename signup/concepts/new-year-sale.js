@@ -22,7 +22,11 @@
  * The seal is a clock at five to midnight, not the year (the user, 2026-11-30: "et badge kunne være fint, men at der
  * står 2027 syntes jeg er skod"): New Year's Eve's last minutes, and the card's promise - you will be told when it
  * starts - without a word to translate. A red second hand ticks on a computer; at the signup the hands go to twelve
- * and the seal strikes. The form stays calm and white; the red button glints now and then. On a phone the fireworks go off once as
+ * and the seal strikes.
+ *
+ * Closed without an answer, the card leaves a teaser in the corner (2026-11-30, "en teaser som ligger dernede i hjørnet
+ * hvis man lukker pop-uppen"): a small midnight tab with the seal and the peek line, one tap back to the card, an x to
+ * end it. The shell decides when (rules.teaserAllowed); this file only gives it the seal. The form stays calm and white; the red button glints now and then. On a phone the fireworks go off once as
  * the card arrives and the sky then stands still.
  *
  * Never "exclusive", "first", "before anyone" or "early access": the sale is on the store for everyone; the email only
@@ -124,9 +128,15 @@
     return { initialFocus: null };
   }
 
+  // the teaser left in the corner when the card is closed (rules.teaserAllowed): the seal, small, with its clock
+  function teaserVisual(ctx) {
+    const { el } = ctx;
+    return el("span", { class: "ny-tseal" }, [el("span", { class: "ny-seal-sparks" }), el("span", { class: "ny-seal-ring" }), el("span", { class: "ny-seal-face" }, [ctx.svg(CLOCK)])]);
+  }
+
   function peekVisual(ctx) {
     return ctx.el("span", { class: "ny-peek-mail" }, [ctx.svg(ENVELOPE)]);
   }
 
-  window.WestpackSignup.registerConcept("new-year-sale", { mount, peekVisual, modal: false });
+  window.WestpackSignup.registerConcept("new-year-sale", { mount, peekVisual, teaserVisual, modal: false });
 })();

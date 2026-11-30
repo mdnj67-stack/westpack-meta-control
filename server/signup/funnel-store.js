@@ -161,7 +161,7 @@ async function readDays(env, dates, now = Date.now()) {
   return perDay.flat();
 }
 
-const blank = () => ({ exposures: 0, peekShown: 0, opened: 0, interacted: 0, emailFocus: 0, submitted: 0, subscribed: 0, closed: 0, errors: 0, linkOut: 0, steps: {}, outcomes: {}, devices: {}, markets: {}, msToSubscribe: [] });
+const blank = () => ({ exposures: 0, peekShown: 0, opened: 0, interacted: 0, emailFocus: 0, submitted: 0, subscribed: 0, closed: 0, errors: 0, linkOut: 0, teaser: { shown: 0, opened: 0, dismissed: 0, subscribed: 0 }, steps: {}, outcomes: {}, devices: {}, markets: {}, msToSubscribe: [] });
 
 function aggregate(records, { days = [] } = {}) {
   const total = blank(), byConcept = {}, byMarket = {};
@@ -171,6 +171,26 @@ function aggregate(records, { days = [] } = {}) {
     const names = new Set((r.steps || []).map((s) => s.n));
     const subscribed = names.has("subscribed");
     const opened = names.has("open");
+    // A record that began at the teaser (the tab a closed card leaves in the corner) is not a new exposure: the visitor
+    // has already seen the card, and counting the tab would make every experience with one look worse per exposure.
+    // Its signups are the experience's signups and count as such; the rest is counted on its own.
+    if (r.trigger === "teaser") {
+      for (const b of [total, byConcept[r.concept] || (byConcept[r.concept] = blank())]) {
+        if (names.has("teaser_shown")) b.teaser.shown++;
+        if (opened) b.teaser.opened++;
+        if (names.has("teaser_dismissed")) b.teaser.dismissed++;
+        if (subscribed) { b.teaser.subscribed++; b.subscribed++; }
+        if (r.outcome) b.outcomes[r.outcome] = (b.outcomes[r.outcome] || 0) + 1;
+      }
+      if (subscribed) {
+        const m = byMarket[r.market] || (byMarket[r.market] = { exposures: 0, opened: 0, subscribed: 0 });
+        m.subscribed++;
+        const d = Number.isFinite(r.at) ? byDay[localDay(r.at)] : null;
+        if (d) d.subscribed++;
+        if (Number.isFinite(r.at)) latest.push({ at: new Date(r.at).toISOString(), market: r.market, concept: r.concept, device: r.device, page: r.page || "", seconds: null, via: "teaser" });
+      }
+      continue;
+    }
     for (const b of [total, byConcept[r.concept] || (byConcept[r.concept] = blank())]) {
       b.exposures++;
       if (names.has("peek_shown")) b.peekShown++;
