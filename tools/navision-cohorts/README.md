@@ -91,3 +91,6 @@ For a new quarter, move those constants forward rather than reading the old numb
   on May–Aug 2026 (no dialog, no CPU for ten minutes; the Excel instance had to be stopped). The full run
   (`c<date>`, `Nye_kunder_SQL_login.xlsm`) holds exactly the same customers as a DETAIL run of the same months
   (checked Sep–Oct 2025 and 2026); it has no KAS departments and no `KunProeve` column, so use the E prefix there.
+- **Test orders carry a `T` prefix from 30 November 2026** (the web team's test order T34000037461: "fra nu af skulle der
+  gerne være et T foran"). None exist in the web data before that. Scripts that key orders on the digits of the order
+  number (`genkoeb/build2.js` and copies) would count a T order as a real one: drop `/^t/i` order numbers first.
