@@ -17,8 +17,12 @@
  * logo og sådan"), and then New Year rather than Christmas ("kan vi give den lidt mere nytårs vibe"): the band is a
  * midnight sky with a warm glow of the store's red from below, stars that twinkle and fireworks - a rocket's trail rising
  * and bursting in gold, red and white - with the logo on a white tab in it so it stands as it is; a seal in gold foil
- * with the coming year stamped over the band's edge, a ring of sparkler sparks round it, and as it lands a pop of
- * confetti. The form stays calm and white; the red button glints now and then. On a phone the fireworks go off once as
+ * stamped over the band's edge, a ring of sparkler sparks round it, and as it lands a pop of confetti.
+ *
+ * The seal is a clock at five to midnight, not the year (the user, 2026-11-30: "et badge kunne være fint, men at der
+ * står 2027 syntes jeg er skod"): New Year's Eve's last minutes, and the card's promise - you will be told when it
+ * starts - without a word to translate. A red second hand ticks on a computer; at the signup the hands go to twelve
+ * and the seal strikes. The form stays calm and white; the red button glints now and then. On a phone the fireworks go off once as
  * the card arrives and the sky then stands still.
  *
  * Never "exclusive", "first", "before anyone" or "early access": the sale is on the store for everyone; the email only
@@ -42,8 +46,23 @@
     (i * 37 + 9) % 100, ((i * 7) % 10) / 24, 1.5 + ((i * 13) % 8) / 10, ["red", "gold", "ink", "red", "gold"][i % 5], i % 3 ? "strip" : "dot", ((i % 7) - 3) * 7,
   ]);
 
-  // the coming New Year: in November and December the next one, in January this one
-  function comingYear(now) { return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear(); }
+  // the seal's clock face, pressed into the foil: eleven marks and a star at twelve, hands at five to midnight
+  const CLOCK = (() => {
+    const at = (r, deg) => [24 + r * Math.sin(deg * Math.PI / 180), 24 - r * Math.cos(deg * Math.PI / 180)].map((v) => v.toFixed(2));
+    const marks = Array.from({ length: 11 }, (_, i) => {
+      const deg = (i + 1) * 30, major = (i + 1) % 3 === 0;
+      const [x1, y1] = at(major ? 16.8 : 18.4, deg), [x2, y2] = at(20.4, deg);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${major ? 1.9 : 1.1}"/>`;
+    }).join("");
+    // a four-point star where twelve would be, centred 18.6 above the middle (where the marks sit)
+    const star = Array.from({ length: 8 }, (_, i) => { const [x, y] = at(i % 2 ? 0.95 : 2.9, i * 45); return `${x},${(Number(y) - 18.6).toFixed(2)}`; }).join(" ");
+    return `<svg class="ny-clock" viewBox="0 0 48 48" aria-hidden="true"><g class="ny-clock-marks" stroke="currentColor" stroke-linecap="round">${marks}</g>` +
+      `<polygon class="ny-clock-star" points="${star}" fill="currentColor"/>` +
+      `<g class="ny-hand ny-hand-hour"><line x1="24" y1="26.6" x2="24" y2="13.6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></g>` +
+      `<g class="ny-hand ny-hand-min"><line x1="24" y1="27.2" x2="24" y2="7.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></g>` +
+      `<g class="ny-hand ny-hand-sec"><line x1="24" y1="29.6" x2="24" y2="6.8" stroke-width="1" stroke-linecap="round"/></g>` +
+      `<circle cx="24" cy="24" r="2.1" fill="currentColor"/><circle class="ny-clock-pin" cx="24" cy="24" r="0.85"/></svg>`;
+  })();
 
   function mount(stage, ctx) {
     const { el, copy, shell } = ctx;
@@ -68,7 +87,7 @@
         el("span", { class: `ny-bit is-${colour} is-${shape}`, style: `--dx:${(Math.cos(angle * Math.PI / 180) * dist).toFixed(1)}px;--dy:${(Math.sin(angle * Math.PI / 180) * dist).toFixed(1)}px;--turn:${angle * 2}deg` }))),
       el("span", { class: "ny-seal-sparks" }),
       el("span", { class: "ny-seal-ring" }),
-      el("span", { class: "ny-seal-face" }, [el("span", { class: "ny-seal-star", text: "✦" }), el("span", { class: "ny-seal-year", text: String(comingYear(new Date())) })]),
+      el("span", { class: "ny-seal-face" }, [ctx.svg(CLOCK)]),
     ]);
     const ask = el("div", { class: "ny-ask" }, [
       el("p", { class: "ny-kicker", text: shell.dialogLabel }),

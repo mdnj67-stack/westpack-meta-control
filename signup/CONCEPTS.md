@@ -129,6 +129,12 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   fået stjernekastergnister, der drejer langsomt rundt om det. Nytår, ikke jul: ingen grantræer, sne eller nisser.
   Telefonen får én runde fyrværkeri, når kortet kommer, og så står himlen stille; ved "reduceret bevægelse" står
   udspringene stille, halvt tændt, uden raketter. Stadig ingen tekst på seglet i alle 17 sprog.
+- **Et ur, ikke et årstal** (30/11, brugeren: "et badge kunne være fint, men at der står 2027 syntes jeg er skod"):
+  seglet er et ur præget i guldfolien, der står på fem minutter i tolv – nytårsnattens sidste minutter og kortets løfte
+  (du får besked, når det starter) uden et ord, der skal oversættes. En stjerne står, hvor tolv ville stå. På computer
+  tikker en sekundviser i butikkens rød; ved tilmelding går viserne til tolv, sekundviseren træder til side, og seglet
+  slår (et lille pulsslag med et blus af gnisterne) i stedet for at vende sig. Det ældre punkt ovenfor om "det kommende
+  år" gælder ikke længere.
 - **Cookie-knappen kan komme efter kortet** (DE, computer, 30/11): kortet lå over Cookie Informations knap én gang ud af
   fem, fordi knappen dukkede op, efter kortet havde målt. Kortet måler nu igen hvert sekund, mens det er fremme, og
   løfter sig fri inden for et sekund (prøvet ved at tage knappen ud og sætte den ind igen).

@@ -80,7 +80,7 @@
 @keyframes ny-twinkle { 0%, 100% { transform: scale(0.35); opacity: 0.35; } 50% { transform: scale(1); opacity: 1; } }
 @keyframes ny-sweep { 0% { transform: translateX(-110%); } 26%, 100% { transform: translateX(110%); } }
 
-/* ---- the seal: gold foil with a ridged rim, the coming year pressed into it, stamped over the band's edge ---- */
+/* ---- the seal: gold foil with a ridged rim, a clock at five to midnight pressed into it, stamped over the band's edge ---- */
 .ny-seal {
   position: absolute; z-index: 4; top: 30px; right: 58px; width: 64px; height: 64px; border-radius: 50%;
   transform: rotate(-11deg); filter: drop-shadow(0 6px 10px rgba(90, 40, 0, 0.3));
@@ -106,12 +106,25 @@
   content: ""; position: absolute; inset: -30%; background: linear-gradient(105deg, rgba(255, 253, 240, 0) 42%, rgba(255, 253, 240, 0.9) 50%, rgba(255, 253, 240, 0) 58%);
   transform: translateX(-120%); animation: ny-glint 6.5s ease-in-out 1.6s infinite;
 }
-.ny-seal-star { font-size: 8px; line-height: 1; color: #7A5A22; }
-.ny-seal-year { font: 700 15px/1 var(--wps-ui); letter-spacing: 0.01em; font-variant-numeric: lining-nums tabular-nums; color: #5E4318; text-shadow: 0 1px 0 rgba(255, 244, 214, 0.75), 0 -1px 0 rgba(90, 60, 20, 0.25); }
+/* the clock is pressed into the foil the way the year was: dark gold with a light edge below */
+.ny-clock { position: absolute; inset: 0; width: 100%; height: 100%; color: #5E4318; filter: drop-shadow(0 0.8px 0 rgba(255, 244, 214, 0.8)); }
+.ny-clock-star { color: #7A5A22; }
+.ny-clock-pin { fill: #E8C97A; }
+.ny-hand { transform-box: view-box; transform-origin: 50% 50%; transition: transform 700ms cubic-bezier(0.5, 0, 0.2, 1); }
+.ny-hand-hour { transform: rotate(-2.5deg); }
+.ny-hand-min { transform: rotate(-30deg); }
+/* the store's red second hand, one step a second, starting clear of the other two */
+.ny-hand-sec { stroke: #C30910; transform: rotate(144deg); animation: ny-seconds 60s steps(60) 1.1s infinite; transition: opacity 200ms ease; }
+@keyframes ny-seconds { from { transform: rotate(144deg); } to { transform: rotate(504deg); } }
 @keyframes ny-stamp { 0% { opacity: 0; transform: rotate(-34deg) scale(1.8); } 55% { opacity: 1; transform: rotate(-8deg) scale(0.9); } 78% { transform: rotate(-12deg) scale(1.05); } 100% { opacity: 1; transform: rotate(-11deg) scale(1); } }
 @keyframes ny-glint { 0% { transform: translateX(-120%); } 24%, 100% { transform: translateX(120%); } }
-.ny.is-done .ny-seal { animation: ny-turn 900ms ease-in-out both; }
-@keyframes ny-turn { from { transform: rotate(-11deg) rotateY(0deg); } to { transform: rotate(-11deg) rotateY(360deg); } }
+/* signed up: midnight - the hands go to twelve, the second hand steps aside, and the seal strikes */
+.ny.is-done .ny-hand-hour, .ny.is-done .ny-hand-min { transform: rotate(0deg); }
+.ny.is-done .ny-hand-sec { opacity: 0; }
+.ny.is-done .ny-seal { animation: ny-strike 620ms cubic-bezier(0.3, 1.4, 0.5, 1) 660ms both; }
+.ny.is-done .ny-seal-sparks { animation: ny-flare 900ms ease-out 660ms both; }
+@keyframes ny-strike { 0% { transform: rotate(-11deg) scale(1); } 40% { transform: rotate(-11deg) scale(1.16); } 100% { transform: rotate(-11deg) scale(1); } }
+@keyframes ny-flare { 0% { opacity: 1; transform: scale(1); } 45% { opacity: 1; transform: scale(1.28); } 100% { opacity: 0.9; transform: scale(1); } }
 
 /* the pop of confetti as the seal lands */
 .ny-pop { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
@@ -173,7 +186,6 @@
 :where(.wps:not([data-device="desktop"])) .ny-logo { height: 21px; }
 :where(.wps:not([data-device="desktop"])) .ny-logo-tab { padding: 5px 9px; }
 :where(.wps:not([data-device="desktop"])) .ny-seal { top: 24px; right: 54px; width: 56px; height: 56px; }
-:where(.wps:not([data-device="desktop"])) .ny-seal-year { font-size: 13px; }
 :where(.wps:not([data-device="desktop"])) .ny-body { padding: 12px 16px 14px; }
 /* the seal's left edge is 54 + 56 px from the card's right, the body's right edge 16 px: 94 px, plus air */
 :where(.wps:not([data-device="desktop"])) .ny-body::before { width: 100px; height: 18px; }
@@ -185,6 +197,7 @@
 :where(.wps:not([data-device="desktop"])) .ny-form .wps-consent { font-size: 11px; line-height: 1.42; }
 /* a phone keeps the band and the pop, not what moves all the time (the user: "vi skal jo ikke have noget hvor mobil cpu er et issue") */
 :where(.wps:not([data-device="desktop"])) .ny-star, :where(.wps:not([data-device="desktop"])) .ny-seal-sparks,
+:where(.wps:not([data-device="desktop"])) .ny-hand-sec,
 :where(.wps:not([data-device="desktop"])) .ny-form .wps-btn-primary::after,
 :where(.wps:not([data-device="desktop"])) .ny-seal-face::after { animation: none; }
 /* typing: the card's foot stays on top of the keyboard, and the card may scroll in what is left */
@@ -195,7 +208,9 @@
 .wps[data-reduced="true"]:not([data-device="desktop"]).is-kb[data-concept="new-year-sale"] .wps-dialog { transform: translateY(-100%) !important; }
 
 /* reduced motion: everything in place, nothing moving, no pop */
-.wps[data-reduced="true"] .ny-seal, .wps[data-reduced="true"] .ny-star, .wps[data-reduced="true"] .ny-seal-sparks { animation: none !important; }
+.wps[data-reduced="true"] .ny-seal, .wps[data-reduced="true"] .ny-star, .wps[data-reduced="true"] .ny-seal-sparks,
+.wps[data-reduced="true"] .ny-hand-sec { animation: none !important; }
+.wps[data-reduced="true"] .ny-hand { transition: none; }
 /* reduced motion: the bursts stand still, half lit, with no rockets */
 .wps[data-reduced="true"] .ny-fw::before, .wps[data-reduced="true"] .ny-fw i { animation: none !important; opacity: 0.6; transform: none; }
 .wps[data-reduced="true"] .ny-fw::after, .wps[data-reduced="true"] .ny-pop, .wps[data-reduced="true"] .ny-seal-face::after,
