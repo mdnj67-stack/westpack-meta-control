@@ -51,6 +51,14 @@ const TOKEN = /^[a-z0-9]{6,16}$/;
 const SID = /^[a-z0-9]{8,24}$/;
 const STORE = /^[a-z]{3}_[a-z]{2}_[a-z]{3}$/;
 const LANG = /^[a-z]{2}(-[A-Za-z]{2})?$/;
+
+// The customer's number in Navision (debitornr.; the user, 30/11: "tilføje debitor nr på den enkelte kunde"), so an
+// answer can be looked up in Navision. The list script finds it one of two ways, and the app says which:
+// "ordre" - one of the customer's webshop order numbers is a Navision customer's first order; "navn" - no order matched,
+// but exactly one Navision customer in the same country carries the company's name (legal form ignored). On the
+// customers that have both, the two agreed 2,010 times out of 2,015; the five were companies with two numbers.
+const DEBITOR = /^[A-Za-z0-9-]{1,20}$/;
+const DEBITOR_SOURCES = new Set(["ordre", "navn"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // The first answer is saved on the first tap, so this only has to catch a script, not a fast reader.
 const MIN_FILL_MS = 1200;
@@ -169,8 +177,12 @@ function sanitizeRecipient(r = {}) {
   const token = String(r.token || "").toLowerCase();
   if (!TOKEN.test(token)) return null;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const debitor = String(r.debitor ?? "").trim();
+  const hasDebitor = DEBITOR.test(debitor);
   return {
     token,
+    debitor: hasDebitor ? debitor : "",
+    debitorKilde: hasDebitor && DEBITOR_SOURCES.has(r.debitorKilde) ? r.debitorKilde : "",
     rank: num(r.rank),
     firma: text(r.firma, 160),
     kontakt: text(r.kontakt, 160),
@@ -261,6 +273,7 @@ function summarize({ responses = [], recipients = [], includeTest = false } = {}
     answers: latest,
     totals: {
       recipients: recipients.length,
+      withDebitor: recipients.filter((r) => r.debitor).length,
       answers: latest.length,
       fromRecipients: answeredTokens.size,
       anonymous: latest.filter((r) => !r.token).length,

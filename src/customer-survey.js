@@ -122,8 +122,18 @@ function lastOrder(r) {
   return `${escapeHtml(ORDER_DATE.format(t))}<br><span class="survey-muted">${ago}${r.ordrer ? ` · ${r.ordrer} order${r.ordrer === 1 ? "" : "s"}` : ""}</span>`;
 }
 
+// The customer's number in Navision (debitornr.), so an answer can be looked up there. "By name" where the list script
+// matched it on the company name and country rather than on one of the customer's orders - right in all but a few
+// cases, and a company can have two numbers.
+const BY_NAME = "Found in Navision by company name and country, not by an order number";
+function debitorLine(r) {
+  if (!r?.debitor) return "";
+  return `<br><span class="survey-muted">Debtor no. ${escapeHtml(r.debitor)}${r.debitorKilde === "navn" ? ` <span title="${BY_NAME}">· by name</span>` : ""}</span>`;
+}
+const debitorMatchedBy = (r) => (!r?.debitor ? "" : r.debitorKilde === "navn" ? "Company name" : "Order");
+
 function renderAnswers() {
-  const rows = answerRows().filter((r) => matches(`${r.who} ${r.picked} ${r.words} ${reasonLabel(r.a.reason)} ${r.a.recipient?.land || ""}`));
+  const rows = answerRows().filter((r) => matches(`${r.who} ${r.picked} ${r.words} ${reasonLabel(r.a.reason)} ${r.a.recipient?.land || ""} ${r.a.recipient?.debitor || ""}`));
   // The first versions of the survey had reasons to pick, one-tap follow-ups and a contact question; their columns show
   // only while an answer from those versions is in the list.
   const legacy = rows.some(({ a }) => a.reason || (a.detailLabels || []).length || a.contact);
@@ -132,7 +142,7 @@ function renderAnswers() {
     <thead><tr><th>Answered</th><th>Customer</th><th>Country</th><th class="is-numeric">Lifetime, DKK</th><th>Last order</th>${legacy ? "<th>Main reason</th><th>Picked</th>" : ""}<th>In their words</th>${legacy ? "<th>Contact</th>" : ""}</tr></thead>
     <tbody>${rows.map(({ a, who, picked, words }) => `<tr>
       <td>${escapeHtml(when(a.at))}${a.source === "mail" ? ' <span class="wp-badge" title="A reply to the survey mail, read from the Westpack inbox">Mail</span>' : ""}${a.test ? ' <span class="wp-badge">Test</span>' : `<br><button class="wp-button is-sm" type="button" data-survey-mark-test data-sid="${escapeHtml(a.sid || "")}" data-at="${escapeHtml(a.at || "")}">Mark as test</button>`}</td>
-      <td>${escapeHtml(who)}${a.email ? `<br><span class="survey-muted">${escapeHtml(a.email)}</span>` : ""}</td>
+      <td>${escapeHtml(who)}${debitorLine(a.recipient)}${a.email ? `<br><span class="survey-muted">${escapeHtml(a.email)}</span>` : ""}</td>
       <td>${escapeHtml(a.recipient?.land || storeLabel(a.store))}</td>
       <td class="is-numeric">${a.recipient?.livstid != null ? KR.format(a.recipient.livstid) : ""}</td>
       <td class="survey-last-order">${lastOrder(a.recipient)}</td>
@@ -172,7 +182,7 @@ function renderDelivery() {
 }
 
 function returnedRows() {
-  return (state.data?.delivery?.items || []).filter((i) => matches(`${i.recipient?.firma || ""} ${i.recipient?.land || ""} ${i.label}`));
+  return (state.data?.delivery?.items || []).filter((i) => matches(`${i.recipient?.firma || ""} ${i.recipient?.land || ""} ${i.label} ${i.recipient?.debitor || ""}`));
 }
 
 function renderReturned() {
@@ -183,7 +193,7 @@ function renderReturned() {
     <thead><tr><th>Came back</th><th>Customer</th><th>Country</th><th class="is-numeric">Lifetime, DKK</th><th>Last order</th><th>What came back</th></tr></thead>
     <tbody>${rows.map((i) => `<tr>
       <td>${escapeHtml(when(i.at))}<br><span class="survey-muted">${i.source === "bounce" ? "Bounce" : "Automatic reply"}</span></td>
-      <td>${escapeHtml(i.recipient?.firma || "")}</td>
+      <td>${escapeHtml(i.recipient?.firma || "")}${debitorLine(i.recipient)}</td>
       <td>${escapeHtml(i.recipient?.land || "")}</td>
       <td class="is-numeric">${i.recipient?.livstid != null ? KR.format(i.recipient.livstid) : ""}</td>
       <td class="survey-last-order">${lastOrder(i.recipient)}</td>
@@ -202,19 +212,20 @@ function renderRecipients() {
     if (mailed && !mailed.has(r.token)) return '<span class="wp-status">Not mailed yet</span>';
     return '<span class="wp-status">Not yet</span>';
   };
-  const rows = (state.data?.recipients || []).filter((r) => matches(`${r.firma} ${r.kontakt} ${r.land} ${r.marked}`));
+  const rows = (state.data?.recipients || []).filter((r) => matches(`${r.firma} ${r.kontakt} ${r.land} ${r.marked} ${r.debitor || ""}`));
   return `<div class="wp-table-wrap"><table class="wp-table survey-table">
-    <thead><tr><th class="is-numeric">#</th><th>Company</th><th>Contact</th><th>Country</th><th class="is-numeric">Lifetime, DKK</th><th>Last order</th><th>Answered</th><th>Personal link</th></tr></thead>
+    <thead><tr><th class="is-numeric">#</th><th>Company</th><th>Debtor no.</th><th>Contact</th><th>Country</th><th class="is-numeric">Lifetime, DKK</th><th>Last order</th><th>Answered</th><th>Personal link</th></tr></thead>
     <tbody>${rows.map((r) => `<tr>
       <td class="is-numeric">${escapeHtml(r.rank ?? "")}</td>
       <td>${escapeHtml(r.firma)}</td>
+      <td>${r.debitor ? `${escapeHtml(r.debitor)}${r.debitorKilde === "navn" ? `<br><span class="survey-muted" title="${BY_NAME}">by name</span>` : ""}` : '<span class="survey-muted" title="No Navision customer found for this company">–</span>'}</td>
       <td>${escapeHtml(r.kontakt)}</td>
       <td>${escapeHtml(r.land)}</td>
       <td class="is-numeric">${r.livstid != null ? KR.format(r.livstid) : ""}</td>
       <td>${escapeHtml(r.sidsteOrdre)}</td>
       <td>${status(r)}</td>
       <td><button class="wp-button is-sm" type="button" data-survey-copy="${escapeHtml(r.link)}">${state.copied === r.link ? "Copied" : "Copy link"}</button></td>
-    </tr>`).join("") || '<tr><td colspan="8">No recipients match.</td></tr>'}</tbody>
+    </tr>`).join("") || '<tr><td colspan="9">No recipients match.</td></tr>'}</tbody>
   </table></div>`;
 }
 
@@ -250,7 +261,7 @@ function render() {
       <div class="wp-tabs" role="tablist">
         ${tabs.map(([id, label]) => `<button type="button" role="tab" class="wp-tab" aria-selected="${state.tab === id}" data-survey-tab="${id}">${escapeHtml(label)}</button>`).join("")}
       </div>
-      <input class="wp-input signup-filter" type="search" placeholder="Filter by company, country or words" aria-label="Filter" value="${escapeHtml(state.filter)}" data-survey-filter>
+      <input class="wp-input signup-filter" type="search" placeholder="Filter by company, debtor no., country or words" aria-label="Filter" value="${escapeHtml(state.filter)}" data-survey-filter>
       <label class="wp-check"><input type="checkbox" data-survey-test ${state.showTest ? "checked" : ""}> Show test answers</label>
       <button class="wp-button is-sm" type="button" data-survey-export="${state.tab}">Download ${exportLabel[state.tab] || "answers"} (CSV)</button>
       <button class="wp-button is-sm" type="button" data-survey-reload>Read again</button>
@@ -262,19 +273,19 @@ function render() {
 function exportCsv(kind) {
   if (!state.data) return;
   if (kind === "answers") {
-    const rows = answerRows().map(({ a, who, picked }) => [when(a.at), a.source === "mail" ? "Mail reply" : "Survey page", who, a.recipient?.land || "", a.recipient?.marked || "", a.recipient?.livstid ?? "", a.recipient?.sidsteOrdre || "", monthsSince(a.recipient?.sidsteOrdre) ?? "", a.recipient?.ordrer ?? "", reasonLabel(a.reason), picked, a.other, a.followup, a.contact, a.email || "", a.step || 3, a.store, a.lang]);
-    download("customer-survey-answers.csv", csv([["Answered", "Via", "Customer", "Country", "Market", "Lifetime DKK", "Last order", "Months since", "Orders", "Main reason", "Picked", "Other reason", "In their words", "Contact", "Email given", "Questions answered", "Store", "Language"], ...rows]));
+    const rows = answerRows().map(({ a, who, picked }) => [when(a.at), a.source === "mail" ? "Mail reply" : "Survey page", who, a.recipient?.debitor || "", debitorMatchedBy(a.recipient), a.recipient?.land || "", a.recipient?.marked || "", a.recipient?.livstid ?? "", a.recipient?.sidsteOrdre || "", monthsSince(a.recipient?.sidsteOrdre) ?? "", a.recipient?.ordrer ?? "", reasonLabel(a.reason), picked, a.other, a.followup, a.contact, a.email || "", a.step || 3, a.store, a.lang]);
+    download("customer-survey-answers.csv", csv([["Answered", "Via", "Customer", "Debtor no.", "Debtor no. found by", "Country", "Market", "Lifetime DKK", "Last order", "Months since", "Orders", "Main reason", "Picked", "Other reason", "In their words", "Contact", "Email given", "Questions answered", "Store", "Language"], ...rows]));
     return;
   }
   if (kind === "returned") {
     const groupLabel = new Map((state.data.delivery?.groups || []).map((g) => [g.id, g.label]));
-    const rows = returnedRows().map((i) => [when(i.at), i.source === "bounce" ? "Bounce" : "Automatic reply", i.recipient?.firma || "", i.recipient?.land || "", i.recipient?.marked || "", i.recipient?.livstid ?? "", i.recipient?.sidsteOrdre || "", monthsSince(i.recipient?.sidsteOrdre) ?? "", groupLabel.get(i.group) || "", i.label]);
-    download("customer-survey-mail-came-back.csv", csv([["Came back", "As", "Customer", "Country", "Market", "Lifetime DKK", "Last order", "Months since", "Group", "What came back"], ...rows]));
+    const rows = returnedRows().map((i) => [when(i.at), i.source === "bounce" ? "Bounce" : "Automatic reply", i.recipient?.firma || "", i.recipient?.debitor || "", debitorMatchedBy(i.recipient), i.recipient?.land || "", i.recipient?.marked || "", i.recipient?.livstid ?? "", i.recipient?.sidsteOrdre || "", monthsSince(i.recipient?.sidsteOrdre) ?? "", groupLabel.get(i.group) || "", i.label]);
+    download("customer-survey-mail-came-back.csv", csv([["Came back", "As", "Customer", "Debtor no.", "Debtor no. found by", "Country", "Market", "Lifetime DKK", "Last order", "Months since", "Group", "What came back"], ...rows]));
     return;
   }
   const answered = new Set(state.data.answered || []);
-  const rows = state.data.recipients.map((r) => [r.rank, r.firma, r.kontakt, r.land, r.marked, r.livstid, r.sidsteOrdre, answered.has(r.token) ? "Yes" : "No", r.link]);
-  download("customer-survey-links.csv", csv([["#", "Company", "Contact", "Country", "Market", "Lifetime DKK", "Last order", "Answered", "Personal link"], ...rows]));
+  const rows = state.data.recipients.map((r) => [r.rank, r.firma, r.debitor || "", debitorMatchedBy(r), r.kontakt, r.land, r.marked, r.livstid, r.sidsteOrdre, answered.has(r.token) ? "Yes" : "No", r.link]);
+  download("customer-survey-links.csv", csv([["#", "Company", "Debtor no.", "Debtor no. found by", "Contact", "Country", "Market", "Lifetime DKK", "Last order", "Answered", "Personal link"], ...rows]));
 }
 
 async function copy(link) {

@@ -129,6 +129,33 @@ test("the recipient list keeps no e-mail or phone, and refuses bad tokens and li
   assert.equal(recipients[2].link, "https://www.westpack.com/gbp_uk_eng/blog/customer-feedback-2026#k=ef56ab12");
 });
 
+test("a recipient carries its Navision debtor number and how it was found, and nothing that is not a number", () => {
+  const { recipients } = survey.sanitizeRecipients([
+    { token: "aa11bb22", firma: "A", debitor: " 7141499 ", debitorKilde: "ordre" },
+    { token: "bb22cc33", firma: "B", debitor: 7120618, debitorKilde: "navn" },
+    { token: "cc33dd44", firma: "C", debitor: "7120618; drop table", debitorKilde: "navn" },
+    { token: "dd44ee55", firma: "D", debitorKilde: "navn" },
+    { token: "ee55ff66", firma: "E", debitor: "113013", debitorKilde: "gæt" },
+  ]);
+  assert.deepEqual(recipients.map((r) => [r.debitor, r.debitorKilde]), [
+    ["7141499", "ordre"], ["7120618", "navn"], ["", ""], ["", ""], ["113013", ""],
+  ]);
+  assert.equal(survey.summarize({ responses: [], recipients }).totals.withDebitor, 3);
+});
+
+test("the survey view shows the debtor number on every customer, says when it was matched by name, and exports it", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "customer-survey.js"), "utf8");
+  // answers and mail that came back: under the company name; customers and links: a column of its own
+  assert.match(src, /\$\{escapeHtml\(who\)\}\$\{debitorLine\(a\.recipient\)\}/);
+  assert.match(src, /\$\{escapeHtml\(i\.recipient\?\.firma \|\| ""\)\}\$\{debitorLine\(i\.recipient\)\}/);
+  assert.match(src, /<th>Company<\/th><th>Debtor no\.<\/th>/);
+  assert.match(src, /debitorKilde === "navn"/);
+  // every CSV the view downloads carries it
+  assert.equal((src.match(/"Debtor no\.", "Debtor no\. found by"/g) || []).length, 3);
+  // and the filter finds a customer by it
+  assert.equal((src.match(/debitor \|\| ""\}`\)\)/g) || []).length, 3);
+});
+
 test("the page greets a company as a person would write it", () => {
   assert.equal(survey.greetingName("Guldsmed Hugo Mortensen Aps"), "Guldsmed Hugo Mortensen");
   assert.equal(survey.greetingName("Irbis Sp. z o.o."), "Irbis");
