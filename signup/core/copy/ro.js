@@ -126,10 +126,6 @@
     "title": "Te anunțăm când încep reducerile de Anul Nou – direct în inbox.",
     "proof": "Peste 20.000 de oameni din Europa și SUA primesc deja newsletterul.",
     "successTitle": "Gata, ești pe listă.",
-    "done": "Îți scriem când încep reducerile de Anul Nou.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Au început reducerile de Anul Nou",
-    "mailPreview": "Produsele scoase din gamă sunt reduse – în limita stocului.",
-    "mailTime": "ianuarie"
+    "done": "Îți scriem când încep reducerile de Anul Nou."
   }
 };

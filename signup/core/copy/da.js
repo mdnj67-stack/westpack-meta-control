@@ -80,9 +80,5 @@
     proof: "Over 20.000 i Europa og USA får allerede nyhedsbrevet.",
     successTitle: "Du er med.",
     done: "Vi skriver, når nytårsudsalget starter.",
-    mailFrom: "Westpack",
-    mailSubject: "Nytårsudsalget er startet",
-    mailPreview: "Varer, der udgår, er sat ned – så længe lager haves.",
-    mailTime: "januar",
   },
 };

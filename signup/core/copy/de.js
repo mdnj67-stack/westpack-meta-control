@@ -126,10 +126,6 @@
     "title": "Erfahren Sie, wann der Neujahrs-Sale startet – direkt in Ihrem Postfach.",
     "proof": "Über 20.000 Menschen in Europa und den USA bekommen bereits den Newsletter.",
     "successTitle": "Sie sind dabei.",
-    "done": "Wir schreiben Ihnen, wenn der Neujahrs-Sale startet.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Der Neujahrs-Sale ist gestartet",
-    "mailPreview": "Auslaufartikel sind reduziert – solange der Vorrat reicht.",
-    "mailTime": "Januar"
+    "done": "Wir schreiben Ihnen, wenn der Neujahrs-Sale startet."
   }
 };

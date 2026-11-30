@@ -126,10 +126,6 @@
     "title": "Saiba quando começam os saldos de Ano Novo — diretamente na sua caixa de entrada.",
     "proof": "Mais de 20 000 pessoas na Europa e nos EUA já recebem a newsletter.",
     "successTitle": "Já está.",
-    "done": "Escrevemos-lhe quando os saldos de Ano Novo começarem.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Os saldos de Ano Novo começaram",
-    "mailPreview": "Produtos descontinuados a preço reduzido — enquanto houver stock.",
-    "mailTime": "janeiro"
+    "done": "Escrevemos-lhe quando os saldos de Ano Novo começarem."
   }
 };

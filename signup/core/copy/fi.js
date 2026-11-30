@@ -126,10 +126,6 @@
     "title": "Saat tiedon, kun uudenvuoden ale alkaa – suoraan sähköpostiisi.",
     "proof": "Yli 20 000 ihmistä Euroopassa ja Yhdysvalloissa saa jo uutiskirjeen.",
     "successTitle": "Olet mukana.",
-    "done": "Kirjoitamme, kun uudenvuoden ale alkaa.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Uudenvuoden ale on alkanut",
-    "mailPreview": "Valikoimasta poistuvat tuotteet on alennettu – niin kauan kuin varastoa riittää.",
-    "mailTime": "tammikuu"
+    "done": "Kirjoitamme, kun uudenvuoden ale alkaa."
   }
 };

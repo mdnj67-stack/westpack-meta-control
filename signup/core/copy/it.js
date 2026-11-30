@@ -126,10 +126,6 @@
     "title": "Ti avvisiamo quando iniziano i saldi di Capodanno – direttamente nella tua casella di posta.",
     "proof": "Oltre 20.000 persone in Europa e negli Stati Uniti ricevono già la newsletter.",
     "successTitle": "Ci sei.",
-    "done": "Ti scriviamo quando iniziano i saldi di Capodanno.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Sono iniziati i saldi di Capodanno",
-    "mailPreview": "I prodotti fuori produzione sono scontati – fino a esaurimento scorte.",
-    "mailTime": "gennaio"
+    "done": "Ti scriviamo quando iniziano i saldi di Capodanno."
   }
 };

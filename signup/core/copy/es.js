@@ -126,10 +126,6 @@
     "title": "Entérate cuando empiecen las rebajas de Año Nuevo, directamente en tu bandeja de entrada.",
     "proof": "Más de 20.000 personas de Europa y Estados Unidos ya reciben el newsletter.",
     "successTitle": "Ya estás dentro.",
-    "done": "Te escribiremos cuando empiecen las rebajas de Año Nuevo.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Han empezado las rebajas de Año Nuevo",
-    "mailPreview": "Los productos descatalogados están rebajados, hasta agotar existencias.",
-    "mailTime": "enero"
+    "done": "Te escribiremos cuando empiecen las rebajas de Año Nuevo."
   }
 };

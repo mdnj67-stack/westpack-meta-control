@@ -126,10 +126,6 @@
     "title": "Damy Ci znać, gdy ruszy wyprzedaż noworoczna – prosto na Twoją skrzynkę.",
     "proof": "Ponad 20 000 osób w Europie i USA już otrzymuje newsletter.",
     "successTitle": "Jesteś na liście.",
-    "done": "Napiszemy, gdy ruszy wyprzedaż noworoczna.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Wyprzedaż noworoczna ruszyła",
-    "mailPreview": "Wycofywane produkty są przecenione – do wyczerpania zapasów.",
-    "mailTime": "styczeń"
+    "done": "Napiszemy, gdy ruszy wyprzedaż noworoczna."
   }
 };

@@ -126,10 +126,6 @@
     "title": "Få besked när nyårsrean börjar – direkt i din inkorg.",
     "proof": "Över 20 000 personer i Europa och USA får redan nyhetsbrevet.",
     "successTitle": "Du är med.",
-    "done": "Vi skriver när nyårsrean börjar.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Nyårsrean har börjat",
-    "mailPreview": "Produkter som utgår är nedsatta – så långt lagret räcker.",
-    "mailTime": "januari"
+    "done": "Vi skriver när nyårsrean börjar."
   }
 };

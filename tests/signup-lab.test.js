@@ -429,14 +429,32 @@ test("new year sale: never exclusive, early or first - the sale is on the store 
     // no discount, percentage or date is promised; the count is a fact (25,239 on the 18 lists on 24/11/2026)
     assert.doesNotMatch(JSON.stringify(c), /%|\b\d{1,2}\.?\s?(januar|january|janvier|gennaio|enero|januari|janeiro|ledna|január)/i, `${f}: a discount or a date`);
     assert.match(c.proof, /20[ .,  ]?000/, `${f} proof`);
-    assert.equal(c.mailFrom, "Westpack", `${f}: the sender is Westpack`);
     assert.ok(c.title.length <= 110, `${f} title`);
   }
 });
 
-test("new year sale: nothing before the email field, and the cursor waits in it on a computer", () => {
+test("new year sale: a card that leaves the store usable, nothing before the email field, and no focus taken", () => {
+  // the user, 2026-11-30: "den her pop up virker meget stor ... knapt så intrusive"
   const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
-  assert.match(src, /initialFocus: ctx\.device === "desktop" \? form\.input : null/);
+  assert.match(src, /registerConcept\("new-year-sale", \{[^}]*modal: false[^}]*\}\)/, "it opens as a non-modal card");
+  assert.match(src, /return \{ initialFocus: null \}/, "it takes no focus when it arrives");
   assert.match(src, /const ask = el\("div", \{ class: "ny-ask" \}[\s\S]*?el\("div", \{ class: "ny-form[^"]*" \}, \[form\.form\]\)/);
   assert.doesNotMatch(src, /checked:\s*true|"checked"/, "nothing pre-ticked");
+  // the band says what it is - the store's newsletter - on every device
+  assert.match(src, /el\("p", \{ class: "ny-kicker", text: shell\.dialogLabel \}\)/);
+});
+
+test("the shell's non-modal card is only for an experience that asks for it; Logo studio and Pack & ship stay dialogs", () => {
+  const shell = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.js"), "utf8");
+  assert.match(shell, /nonModal = concepts\[concept\]\.modal === false;/);
+  assert.match(shell, /if \(!nonModal\) lockScroll\(\);/, "a dialog still locks the page");
+  assert.match(shell, /if \(e\.key !== "Tab" \|\| nonModal\) return;/, "a dialog still keeps the keyboard");
+  // the card is lifted clear of the store's fixed things at the foot of the view (the cookie button above all)
+  assert.match(shell, /function liftCard\(\)[\s\S]*?elementFromPoint[\s\S]*?--wps-lift/);
+  for (const id of ["logo-studio", "pack-and-ship"]) {
+    const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", `${id}.js`), "utf8");
+    assert.doesNotMatch(src, /modal:\s*false/, `${id} stays a dialog`);
+  }
+  const css = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.css"), "utf8");
+  assert.match(css, /\.wps\.is-nonmodal \.wps-overlay \{ display: none; \}/);
 });

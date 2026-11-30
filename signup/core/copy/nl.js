@@ -126,10 +126,6 @@
     "title": "Krijg een seintje als de nieuwjaarsuitverkoop start – direct in je inbox.",
     "proof": "Meer dan 20.000 mensen in Europa en de VS krijgen de nieuwsbrief al.",
     "successTitle": "Je bent erbij.",
-    "done": "We sturen je een bericht als de nieuwjaarsuitverkoop start.",
-    "mailFrom": "Westpack",
-    "mailSubject": "De nieuwjaarsuitverkoop is gestart",
-    "mailPreview": "Uitlopende producten zijn afgeprijsd – zolang de voorraad strekt.",
-    "mailTime": "januari"
+    "done": "We sturen je een bericht als de nieuwjaarsuitverkoop start."
   }
 };

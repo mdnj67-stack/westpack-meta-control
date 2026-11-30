@@ -256,7 +256,8 @@
   }
   function onDialogKey(e) {
     if (e.key === "Escape") { e.stopPropagation(); close("escape"); return; }
-    if (e.key !== "Tab") return;
+    // a card that leaves the store usable does not hold the keyboard either
+    if (e.key !== "Tab" || nonModal) return;
     const f = focusables(); if (!f.length) return;
     const active = shadow.activeElement;
     if (e.shiftKey && (active === f[0] || !active)) { e.preventDefault(); f[f.length - 1].focus(); }
@@ -398,9 +399,41 @@
     };
   }
 
+  // ---------- a card that leaves the store usable ----------
+  // An experience may open as a card instead of a dialog (its definition says `modal: false`; the New Year sale since
+  // 2026-11-30, the user: "den her pop up virker meget stor ... knapt så intrusive"): no dimmed overlay, no scroll
+  // lock, no focus trap, and focus stays where the visitor had it - the store goes on working around it. Logo studio
+  // and Pack & ship stay modal; nothing here runs for them.
+  let nonModal = false;
+  // The card sits at the foot of the view, below the store's things that sit above everything - above all the
+  // cookie-consent button (Cookie Information's #Coi-Renew, z-index 2147483647), which must stay visible and
+  // answerable - and it lifts itself clear of them. It stays on the shell's own layer (restack), so what lives under it
+  // (a chat launcher at z-index 5000) is covered while the card is open, as the peek card has always done; lifting a
+  // phone's full-width card over a chat bubble put it in the middle of the screen. Each bottom corner is hit-tested:
+  // whatever answers there instead of the card is above it.
+  function liftCard() {
+    if (!isOpen || !nonModal) return;
+    ui.wrap.style.setProperty("--wps-lift", "0px");
+    const r = ui.dialog.getBoundingClientRect();
+    let lift = 0;
+    for (const [x, y] of [[r.left + 10, r.bottom - 10], [r.right - 10, r.bottom - 10], [(r.left + r.right) / 2, r.bottom - 4], [r.left + 10, r.bottom - 40], [r.right - 10, r.bottom - 40]]) {
+      let n = document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, x)), Math.max(0, Math.min(innerHeight - 1, y)));
+      if (!n || n === root || root.contains(n)) continue;
+      while (n && n !== document.body && n !== document.documentElement && !/^(fixed|sticky)$/.test(getComputedStyle(n).position)) n = n.parentElement;
+      if (!n || n === document.body || n === document.documentElement) continue;
+      const b = n.getBoundingClientRect();
+      // only what stands at the foot of the view; a sticky header further up is not in the way
+      if (b.top > innerHeight * 0.55 && b.height < innerHeight * 0.4) lift = Math.max(lift, r.bottom - b.top + 8);
+    }
+    if (lift > 0) ui.wrap.style.setProperty("--wps-lift", `${Math.round(lift)}px`);
+  }
+  let liftTimer = 0;
+  const liftSoon = () => { clearTimeout(liftTimer); liftTimer = setTimeout(liftCard, 200); };
+
   // ---------- open / close ----------
   let stackTimer = 0;
-  function restack() { if (isOpen) root.style.zIndex = consentBannerOpen() ? "2147483000" : "2147483647"; }
+  // a card that leaves the store usable stays on the shell's own layer, under the cookie button (see liftCard)
+  function restack() { if (isOpen) root.style.zIndex = consentBannerOpen() || nonModal ? "2147483000" : "2147483647"; }
   async function open(trigger) {
     if (isOpen) return;
     isOpen = true;
@@ -413,7 +446,10 @@
     ui.stage.textContent = "";
     ui.wrap.setAttribute("data-concept", concept);
     mounted = concepts[concept].mount(ui.stage, context()) || {};
-    lockScroll();
+    nonModal = concepts[concept].modal === false;
+    ui.wrap.classList.toggle("is-nonmodal", nonModal);
+    ui.dialog.setAttribute("aria-modal", nonModal ? "false" : "true");
+    if (!nonModal) lockScroll();
     // while open nothing of the store's may sit on the sheet: the top z-index, and last in the body so that an
     // element with the same z-index (the cookie button) paints under us. Closed, the host is 0 x 0 and covers nothing.
     // A consent banner is the exception: one that arrives while the sheet is open (a ?wps= link opens it at once) must
@@ -426,8 +462,14 @@
     track("open");
     emit("open", { concept });
     // focus the dialog itself, not the first field: a keyboard on a phone popping up uninvited is the opposite of
-    // a gentle entrance. The experience may move focus once its own entrance is done.
-    setTimeout(() => { try { (mounted.initialFocus || ui.dialog).focus({ preventScroll: true }); } catch (e) { ui.dialog.focus(); } }, reducedMotion ? 0 : 380);
+    // a gentle entrance. The experience may move focus once its own entrance is done. A card that leaves the store
+    // usable takes no focus at all: the visitor may be typing in the store's own search.
+    if (!nonModal) setTimeout(() => { try { (mounted.initialFocus || ui.dialog).focus({ preventScroll: true }); } catch (e) { ui.dialog.focus(); } }, reducedMotion ? 0 : 380);
+    else {
+      setTimeout(liftCard, reducedMotion ? 0 : 600);
+      window.addEventListener("resize", liftSoon);
+      window.addEventListener("scroll", liftSoon, { passive: true });
+    }
   }
 
   function close(reason) {
@@ -441,11 +483,15 @@
     unlockScroll();
     clearInterval(stackTimer); stackTimer = 0;
     if (viewportOff) viewportOff();
+    window.removeEventListener("resize", liftSoon);
+    window.removeEventListener("scroll", liftSoon);
+    clearTimeout(liftTimer);
     setTimeout(() => {
       if (mounted && mounted.destroy) mounted.destroy(); mounted = null; ui.stage.textContent = "";
       if (!isOpen) root.style.zIndex = "2147483000";
     }, reducedMotion ? 0 : 420);
-    try { if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true }); } catch (e) { /* element gone */ }
+    // focus goes back only if it was moved here: a card took none unless the visitor clicked into it
+    try { if (lastFocus && lastFocus.focus && (!nonModal || shadow.activeElement)) lastFocus.focus({ preventScroll: true }); } catch (e) { /* element gone */ }
     emit("close", { reason, subscribed });
   }
 

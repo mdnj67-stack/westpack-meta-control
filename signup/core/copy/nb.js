@@ -126,10 +126,6 @@
     "title": "Få beskjed når nyttårssalget starter – rett i innboksen.",
     "proof": "Over 20 000 mennesker i Europa og USA får allerede nyhetsbrevet.",
     "successTitle": "Du er med.",
-    "done": "Vi skriver når nyttårssalget starter.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Nyttårssalget har startet",
-    "mailPreview": "Utgående varer er satt ned – så lenge lageret rekker.",
-    "mailTime": "januar"
+    "done": "Vi skriver når nyttårssalget starter."
   }
 };

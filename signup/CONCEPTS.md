@@ -90,20 +90,26 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
 - **Ét løfte, sagt ligeud:** "Få besked, når nytårsudsalget starter – direkte i din indbakke." Første billede er
   overskriften, e-mailfeltet, knappen og butikkens egen samtykketekst – intet før e-mailen. Knappen siger stadig
   "Tilmeld nyhedsbrevet": det er nyhedsbrevet, de siger ja til.
-- **Billedet er løftet:** en indbakke, hvor mailen "Nytårsudsalget er startet" lander øverst, med det ærlige preview
-  "Varer, der udgår, er sat ned – så længe lager haves." Efter tilmeldingen: "Vi skriver, når nytårsudsalget starter."
+- Efter tilmeldingen: "Vi skriver, når nytårsudsalget starter." Kortet går selv efter syv sekunder.
 - **Aldrig "eksklusivt", "først", "før alle andre", "VIP" eller "early access"** (brugeren: "vi ikke siger eksklusivt
   nytår på email for det er det ikke"). Udsalget ligger i butikken for alle; mailen siger bare, hvornår det starter. En
   test fejler, hvis et af de 17 sprog siger det.
 - **Den kan ikke stå forkert:** live kører den kun 1. november – 3. januar (`CONCEPT_SEASONS` i `core/rules.js`). Står
   Control stadig på den 4. januar, viser butikkerne Logo-studiet af sig selv, for "når det starter" er ikke sandt, når
   det er startet. Preview viser den alle dage.
-- **Udtrykket** (brugeren: "lidt mere lækker, lidt mere nytår ... uden at stikke totalt ud"): butikkens egen forside er en
-  mørkegrøn pose med guldfolie ved siden af en cremefarvet, så paletten er den samme – en mørkegrøn nat på billedsiden,
-  creme på formularsiden. Nytåret ligger kun i billedet: det kommende år i guldfolie (Westpack trykker i folie) med et lys,
-  der glider over, tynde guldstråler, der blusser op og falmer, og langsom konfetti i guld, creme og lidt af butikkens
-  rød. På en computer lander mailen under årstallet. Formularsiden er rolig med én guldstjerne ved overskriften. Kun
-  transforms; ingen lysbevægelse på telefon, intet der bevæger sig ved "reduceret bevægelse". Årstallet er det næste
-  nytår (november–december: næste år).
-- Højst 72 % af en 360×640-skærm i det længste sprog; emnelinjen i indbakken klippes aldrig.
+- **Et kort, ikke en dialog** (30/11, brugeren: "den her pop up virker meget stor, kunne man gøre den lidt mindre, mere
+  kreativ så den er knapt så intrusive"). Den store dialog med mørk baggrund (27/11) blev erstattet af et kort i hjørnet
+  på en computer (384 px, 12–16 % af skærmen) og nederst på en telefon. **Butikken virker imens**: ingen mørk overflade,
+  siden låses ikke, og kortet tager ikke fokus (butikkens søgefelt beholder det) – skallens ikke-modale kort
+  (`modal: false` i oplevelsens definition; Logo-studiet og Pakket & sendt er stadig dialoger). Kortet ligger under
+  butikkens cookie-knap (Cookie Informations #Coi-Renew, z-index maks.) og løfter sig fri af den, så samtykkevalget altid
+  kan ses og nås; chat-boblen (z-index 5000) ligger under kortet, mens det er fremme – at løfte et telefonkort over den
+  satte det midt på skærmen.
+- **Udtrykket:** butikkens egen palet fra forsidens poser – mørkegrøn, creme, guld. Ét objekt gør det til nytår: et rundt
+  guldfolie-segl med det kommende år (november–december: næste år), som "stemples" ned på kortet, når det kommer – et
+  foliepræg, det Westpack laver – og glimter af og til. Et smalt grønt bånd bærer seglet, lidt konfetti (over og under
+  tekstlinjen, aldrig hen over den) og ordet nyhedsbrev, så det altid står, hvad man siger ja til. Ved tilmelding vender
+  seglet sig, og lidt konfetti falder over kortet. Telefonens konfetti står stille; ved "reduceret bevægelse" står alt.
+- Målt på de rigtige butikker 30/11: computer 384×411 px, telefon 45–52 % af højden uden mørk baggrund; intet overlap med
+  cookie-knappen.
 - Teksterne er gpt-5.6's, ingen modersmålslæsning endnu.

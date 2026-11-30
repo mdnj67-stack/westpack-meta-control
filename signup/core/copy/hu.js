@@ -126,10 +126,6 @@
     "title": "Szólunk, amikor elindul az újévi kiárusítás – egyenesen a postaládádba.",
     "proof": "Több mint 20 000 ember Európában és az USA-ban már kapja a hírlevelet.",
     "successTitle": "Feliratkoztál.",
-    "done": "Írunk, amikor elindul az újévi kiárusítás.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Elindult az újévi kiárusítás",
-    "mailPreview": "A kifutó termékek leárazva – a készlet erejéig.",
-    "mailTime": "január"
+    "done": "Írunk, amikor elindul az újévi kiárusítás."
   }
 };

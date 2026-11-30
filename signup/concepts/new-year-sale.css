@@ -1,189 +1,133 @@
-/* New Year sale. The store's own palette - deep green, cream, gold foil (its hero is a green bag foil-printed in gold
-   beside a cream one) - with New Year in the picture: a deep green night, the coming year set large in gold foil with a
-   glint that follows the pointer, an opening of gold bursts, slow champagne bubbles, the mail arriving as a
-   notification, and confetti across the card when someone signs up. The form side stays calm and cream, and its
-   consent sentence is set to be read, not hidden: it is what the signup rests on.
-   On a phone it is a normal popup card in the middle of the view, small enough to leave the store in sight. */
-.ny { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* New Year sale - a card, not a dialog. It sits in the corner of a computer's view and at the foot of a phone's, with
+   the store usable around it (the shell's non-modal card: no overlay, no scroll lock, no focus taken), lifted clear of
+   the store's cookie button and chat launcher (--wps-lift). One object makes it New Year: a round gold foil seal with
+   the coming year, stamped onto the card as it arrives, glinting now and then. A slim deep green band carries the seal,
+   a few flecks of confetti and the word newsletter; the cream body holds the promise, the field, the button and the
+   store's consent sentence, set to be read. The palette is the store's own hero: deep green, cream, gold. */
 
-/* ---- the night ---- */
-.ny-scene {
-  position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background:
-    radial-gradient(70% 50% at 42% 30%, rgba(233, 211, 161, 0.18) 0%, rgba(233, 211, 161, 0) 70%),
-    radial-gradient(140% 100% at 25% 0%, #314740 0%, var(--wps-green-deep) 52%, #111916 100%);
+/* ---- the card's place and entrance (every device) ---- */
+.wps[data-concept="new-year-sale"] .wps-dialog {
+  left: 24px; right: auto; top: auto; bottom: calc(24px + var(--wps-lift, 0px)); width: 384px; margin: 0;
+  max-height: calc(100vh - 32px); overflow: hidden auto; border-radius: 18px; padding-bottom: 0;
+  background: var(--wps-paper); box-shadow: 0 18px 50px rgba(18, 28, 24, 0.3), 0 0 0 1px rgba(23, 22, 20, 0.08);
+  transform: translateY(28px) scale(0.98); opacity: 0; visibility: hidden;
+  transition: transform 460ms var(--wps-ease-out), opacity 240ms ease, visibility 0s linear 460ms;
 }
-.ny-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-/* a thin gold foil edge where the night meets the cream: under the band on a phone, down the side on a computer */
-.ny-scene::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, rgba(233, 211, 161, 0), rgba(233, 211, 161, 0.8) 50%, rgba(233, 211, 161, 0)); }
-
-/* bursts: thin gold rays that bloom from a spark and fade - three as the popup arrives, then now and then */
-.ny-burst {
-  position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
-  border-radius: 50%; opacity: 0; transform: scale(0.3);
-  background: repeating-conic-gradient(from 4deg, rgba(246, 228, 178, 0.95) 0deg 1.1deg, transparent 1.1deg 12deg);
-  -webkit-mask: radial-gradient(circle, transparent 0 13%, #000 20%, #000 36%, transparent 50%);
-  mask: radial-gradient(circle, transparent 0 13%, #000 20%, #000 36%, transparent 50%);
+@supports (height: 100dvh) { .wps[data-concept="new-year-sale"] .wps-dialog { max-height: calc(100dvh - 32px); } }
+.wps.is-open[data-concept="new-year-sale"] .wps-dialog {
+  transform: none; opacity: 1; visibility: visible; transition: transform 560ms var(--wps-ease-out), opacity 320ms ease, visibility 0s;
 }
-.ny-burst::after { content: ""; position: absolute; inset: 47%; border-radius: 50%; background: #fff3cf; box-shadow: 0 0 14px 5px rgba(240, 214, 150, 0.6); }
-.ny-burst.is-opening { animation: ny-bloom 1.9s cubic-bezier(0.12, 0.8, 0.3, 1) var(--delay) both; }
-.ny-burst.is-ambient { animation: ny-burst 6.5s var(--wps-ease-out) var(--delay) infinite; }
-@keyframes ny-bloom { 0% { opacity: 0; transform: scale(0.25); } 10% { opacity: 1; } 70% { opacity: 0.25; transform: scale(1); } 100% { opacity: 0; transform: scale(1.06); } }
-@keyframes ny-burst { 0% { opacity: 0; transform: scale(0.3); } 8% { opacity: 0.8; } 40% { opacity: 0; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
-
-/* champagne bubbles: each rides a column as tall as the scene, so a rise of 100% is exactly the scene's height */
-.ny-bub { position: absolute; top: 0; left: var(--x); width: 12px; height: 100%; animation: ny-rise var(--d) linear var(--delay) infinite; }
-.ny-bub i {
-  position: absolute; top: 0; left: 0; display: block; width: var(--s); height: var(--s); border-radius: 50%;
-  border: 1px solid rgba(246, 228, 178, 0.45); background: radial-gradient(circle at 32% 30%, rgba(255, 248, 226, 0.85) 0 16%, rgba(233, 211, 161, 0.06) 42%, rgba(233, 211, 161, 0) 70%);
+.wps[data-concept="new-year-sale"] .wps-grab { display: none; }
+/* the shell centres a desktop dialog with a transform, also under reduced motion; a card stays where it is */
+.wps[data-reduced="true"][data-concept="new-year-sale"] .wps-dialog { transform: none !important; }
+.wps[data-concept="new-year-sale"] .wps-close {
+  top: 9px; right: 9px; width: 32px; height: 32px; background: rgba(245, 241, 234, 0.14); color: #f5f1ea; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
 }
-@keyframes ny-rise { 0% { transform: translate3d(0, 102%, 0); opacity: 0; } 12% { opacity: 0.9; } 50% { transform: translate3d(var(--sway), 50%, 0); } 85% { opacity: 0.6; } 100% { transform: translate3d(0, -4%, 0); opacity: 0; } }
+.wps[data-concept="new-year-sale"] .wps-close svg { width: 16px; height: 16px; }
+.wps[data-concept="new-year-sale"] .wps-close:hover { background: rgba(245, 241, 234, 0.26); }
 
-/* confetti drifting in the night (and, after a signup, falling across the whole card) */
-.ny-fall, .ny-drop { position: absolute; top: 0; left: var(--x); width: 8px; height: 100%; }
-.ny-fall { animation: ny-fall var(--d) linear var(--delay) infinite; }
-.ny-fall i, .ny-drop i { position: absolute; top: -14px; left: 0; display: block; width: 5px; height: 11px; border-radius: 1.5px; background: var(--c); animation: ny-flip 1.8s linear infinite; }
-.is-dot > i { width: 6px; height: 6px; border-radius: 50%; }
+.ny { position: relative; }
+
+/* ---- the band ---- */
+.ny-band {
+  position: relative; height: 46px; overflow: hidden;
+  background: radial-gradient(120% 160% at 20% 0%, #33493f 0%, var(--wps-green-deep) 60%, #141d19 100%);
+}
+.ny-band::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, rgba(233, 211, 161, 0), rgba(233, 211, 161, 0.85) 45%, rgba(233, 211, 161, 0)); }
+.ny-kicker {
+  position: absolute; left: 92px; right: 50px; top: 50%; margin: 0; transform: translateY(-50%);
+  font: 700 10.5px/1.2 var(--wps-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--wps-gold-hi);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ny-kicker::before { content: "\2726"; margin-right: 7px; color: var(--wps-gold); letter-spacing: 0; }
+.ny-band-sky { position: absolute; inset: 0; pointer-events: none; }
+.ny-fleck { position: absolute; left: var(--x); top: var(--y); width: 4px; height: 9px; border-radius: 1.5px; background: var(--c); transform: rotate(var(--turn)); opacity: 0.85; animation: ny-float 5.5s ease-in-out var(--delay) infinite alternate; }
+.ny-fleck.is-dot { width: 5px; height: 5px; border-radius: 50%; }
 .is-gold { --c: linear-gradient(180deg, #f6e3ad, #b8955a); }
 .is-cream { --c: #f5f1ea; }
 .is-red { --c: #c8141c; }
 .is-green { --c: #5d7a6e; }
-@keyframes ny-fall { 0% { transform: translate3d(0, -4%, 0); } 50% { transform: translate3d(var(--sway), 50%, 0); } 100% { transform: translate3d(0, 104%, 0); } }
-@keyframes ny-flip { to { transform: rotate3d(1, 0.4, 0.2, 360deg); } }
-.ny-shower { position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
-.ny-drop { animation: ny-shower var(--d) cubic-bezier(0.35, 0.1, 0.55, 1) var(--delay) both; }
-@keyframes ny-shower { 0% { transform: translate3d(0, -6%, 0); opacity: 1; } 55% { transform: translate3d(var(--sway), 55%, 0); } 85% { opacity: 1; } 100% { transform: translate3d(0, 104%, 0); opacity: 0; } }
+@keyframes ny-float { from { transform: translateY(-2px) rotate(var(--turn)); } to { transform: translateY(3px) rotate(calc(var(--turn) + 18deg)); } }
 
-/* ---- the coming year in gold foil: a metal base, and a glint of light that crosses it ---- */
-.ny-year { position: relative; display: flex; gap: 0.06em; filter: drop-shadow(0 1px 0 rgba(255, 236, 190, 0.3)) drop-shadow(0 12px 22px rgba(0, 0, 0, 0.45)); }
-.ny-yl {
-  position: relative; display: block; font-family: var(--wps-display); font-weight: 600; font-size: 68px; line-height: 0.86;
-  letter-spacing: -0.035em; font-variation-settings: "SOFT" 0, "WONK" 0, "opsz" 144; font-variant-numeric: lining-nums;
-  background: linear-gradient(180deg, #fbebbd 0%, #e2c27c 30%, #a9823a 56%, #c9a35a 72%, #f2dca0 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
-  animation: ny-year-in 1100ms var(--wps-ease-out) calc(120ms + var(--i) * 140ms) both;
+/* ---- the seal: gold foil, a ridged rim, the coming year pressed into it ---- */
+.ny-seal {
+  position: absolute; z-index: 3; top: 7px; left: 18px; width: 62px; height: 62px; border-radius: 50%;
+  transform: rotate(-11deg); filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.3));
+  animation: ny-stamp 760ms cubic-bezier(0.2, 1.3, 0.4, 1) 380ms both;
 }
-/* the glint: a narrow band of light in a wide background, moved by its position (100% = left of the digits, 0% = right) */
-.ny-yl::after {
-  content: attr(data-t); position: absolute; inset: 0;
-  background: linear-gradient(105deg, rgba(255, 250, 232, 0) 43%, rgba(255, 250, 232, 0.95) 50%, rgba(255, 250, 232, 0) 57%);
-  background-size: 300% 100%; background-position: 100% 50%;
-  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
-  animation: ny-glint 2.2s ease-in-out 900ms both;
+.ny-seal-ring { position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from 3deg, #b08a47 0deg 5deg, #ead08f 5deg 10deg); }
+.ny-seal-face {
+  position: absolute; inset: 4px; overflow: hidden; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 1px;
+  background: radial-gradient(circle at 32% 28%, #fff4d2 0%, #ecd294 26%, #c9a45a 54%, #9a7432 80%, #d6b56c 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 242, 205, 0.6), inset 0 -3px 6px rgba(80, 55, 18, 0.35);
 }
-.ny-year.is-lit .ny-yl::after { animation: none; background-position: var(--lp, 100%) 50%; transition: background-position 120ms linear; }
-.ny-year.is-cheer .ny-yl::after { animation: ny-glint 900ms ease-in-out 80ms both; }
-@keyframes ny-year-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: none; } }
-@keyframes ny-glint { from { background-position: 100% 50%; } to { background-position: 0% 50%; } }
-@keyframes ny-glint-idle { 0%, 62% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+.ny-seal-face::after {
+  content: ""; position: absolute; inset: -30%; background: linear-gradient(105deg, rgba(255, 252, 238, 0) 42%, rgba(255, 252, 238, 0.9) 50%, rgba(255, 252, 238, 0) 58%);
+  transform: translateX(-120%); animation: ny-glint 6.5s ease-in-out 1.4s infinite;
+}
+.ny-seal-star { font-size: 8px; line-height: 1; color: #7a5a22; }
+.ny-seal-year {
+  font-family: var(--wps-display); font-weight: 600; font-size: 17px; line-height: 1; letter-spacing: 0.02em; font-variant-numeric: lining-nums;
+  font-variation-settings: "SOFT" 0, "WONK" 0, "opsz" 72; color: #6a4c1c; text-shadow: 0 1px 0 rgba(255, 244, 214, 0.75), 0 -1px 0 rgba(90, 60, 20, 0.25);
+}
+@keyframes ny-stamp { 0% { opacity: 0; transform: rotate(-34deg) scale(1.75); } 55% { opacity: 1; transform: rotate(-8deg) scale(0.9); } 78% { transform: rotate(-12deg) scale(1.04); } 100% { opacity: 1; transform: rotate(-11deg) scale(1); } }
+@keyframes ny-glint { 0% { transform: translateX(-120%); } 24%, 100% { transform: translateX(120%); } }
+.ny.is-done .ny-seal { animation: ny-turn 900ms ease-in-out both; }
+@keyframes ny-turn { from { transform: rotate(-11deg) rotateY(0deg); } to { transform: rotate(-11deg) rotateY(360deg); } }
 
-/* ---- the notification (computer): the mail they ask for arrives at the foot of the night ---- */
-.ny-note {
-  position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 11px; align-items: start; width: 100%;
-  padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(233, 211, 161, 0.6), 0 0 0 6px rgba(233, 211, 161, 0.08);
-  animation: ny-note-in 900ms cubic-bezier(0.2, 1.2, 0.35, 1) 1.5s both;
-}
-.ny-note::before { content: ""; position: absolute; left: -4px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--wps-gold); box-shadow: 0 0 0 2px #fff, 0 0 10px rgba(233, 211, 161, 0.8); }
-.ny-note-av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--wps-green); color: var(--wps-gold-hi); font: 600 18px/1 var(--wps-display); }
-.ny-note-body { display: grid; gap: 1px; min-width: 0; }
-.ny-note-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
-.ny-mail-from { font-size: 13px; font-weight: 700; color: var(--wps-ink); }
-.ny-mail-time { font-size: 11.5px; color: var(--wps-green); font-weight: 600; white-space: nowrap; }
-.ny-mail-subj { font-size: 13.5px; font-weight: 650; color: var(--wps-ink); }
-.ny-mail-prev { font-size: 12.5px; color: #6b665e; }
-.ny-mail-subj, .ny-mail-prev { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@keyframes ny-note-in { from { opacity: 0; transform: translateY(28px) scale(0.96); } to { opacity: 1; transform: none; } }
-
-/* ---- the ask: calm and cream; the consent sentence is set to be read ---- */
-.ny-side { padding: 18px 20px 20px; min-width: 0; }
-.ny-kicker { color: #8a6a2e; }
-.ny-kicker::before { content: "\2726"; color: var(--wps-gold); margin-right: 7px; font-size: 1.15em; letter-spacing: 0; }
-.ny-title { font-size: clamp(24px, 6.6vw, 30px); margin-bottom: 10px; }
-.ny-rule { display: none; }
-.ny-proof { margin: 0 0 14px; font-size: 13.5px; font-weight: 550; color: var(--wps-body); }
-/* the store's own consent sentence: darker and a touch larger than the shell's small print (contrast 6:1 on cream) */
-.ny-form .wps-consent { font-size: 12px; line-height: 1.5; color: #57534c; }
+/* ---- the body ---- */
+.ny-side { padding: 24px 20px 18px; }
+.ny-title { font-size: 21px; line-height: 1.12; margin: 0 0 8px; }
+.ny-title.is-long { font-size: 19.5px; }
+.ny-proof { margin: 0 0 12px; font-size: 12.5px; font-weight: 550; color: var(--wps-body); }
+.ny-form .wps-input, .ny-form .wps-btn { height: 46px; }
+.ny-form .wps-btn { font-size: 15px; }
+/* the store's own consent sentence, set to be read (6.8:1 on the paper) */
+.ny-form .wps-consent { font-size: 11.5px; line-height: 1.45; color: #57534c; }
 .ny-form .wps-consent a { color: var(--wps-ink); }
 
 /* ---- after the signup ---- */
-.ny-done { outline: none; display: grid; justify-items: start; }
-.ny-check { color: var(--wps-green); margin-bottom: 8px; }
+.ny-done { outline: none; display: flex; gap: 12px; align-items: center; padding: 4px 0 6px; }
+.ny-check { flex: none; color: var(--wps-green); }
 .ny-check-path { stroke-dasharray: 34; stroke-dashoffset: 34; animation: ny-draw 520ms var(--wps-ease-out) 120ms forwards; }
 @keyframes ny-draw { to { stroke-dashoffset: 0; } }
-.ny-done-title { font-size: clamp(30px, 8vw, 40px); margin-bottom: 8px; }
-.ny-done-line { margin: 0 0 18px; font-size: 15.5px; color: var(--wps-body); }
-.ny-done-close { height: 44px; }
+.ny-done-title { font-size: 24px; margin: 0 0 2px; }
+.ny-done-line { margin: 0; font-size: 14.5px; color: var(--wps-body); }
+.ny-shower { position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
+.ny-drop { position: absolute; top: 0; left: var(--x); width: 8px; height: 100%; animation: ny-shower var(--d) cubic-bezier(0.35, 0.1, 0.55, 1) var(--delay) both; }
+.ny-drop i { position: absolute; top: -12px; left: 0; display: block; width: 4px; height: 9px; border-radius: 1.5px; background: var(--c); animation: ny-flip 1.6s linear infinite; }
+.ny-drop.is-dot i { width: 5px; height: 5px; border-radius: 50%; }
+@keyframes ny-shower { 0% { transform: translate3d(0, -6%, 0); opacity: 1; } 55% { transform: translate3d(var(--sway), 55%, 0); } 85% { opacity: 1; } 100% { transform: translate3d(0, 104%, 0); opacity: 0; } }
+@keyframes ny-flip { to { transform: rotate3d(1, 0.4, 0.2, 360deg); } }
 
 /* ---- the phone card's envelope (when the preview opens it as a card first) ---- */
 .ny-peek-mail { width: 100%; height: 100%; display: grid; place-items: center; color: var(--wps-gold-hi); }
 
-/* ---- a phone or tablet: a normal popup card in the middle of the view ---- */
-:where(.wps:not([data-device="desktop"]))[data-concept="new-year-sale"] .wps-dialog {
-  left: 50%; right: auto; top: 50%; bottom: auto; width: min(420px, calc(100vw - 24px)); margin: 0;
-  max-height: calc(100vh - 32px); border-radius: var(--wps-radius); padding-bottom: 0;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.35);
-  transform: translate(-50%, -47%) scale(0.96); opacity: 0;
-  transition: transform 420ms var(--wps-ease-out), opacity 260ms ease, visibility 0s linear 420ms;
+/* ---- a phone or tablet: the card at the foot of the view, the width of the view less a margin ---- */
+.wps:not([data-device="desktop"])[data-concept="new-year-sale"] .wps-dialog {
+  left: 12px; right: 12px; width: auto; max-width: 440px; margin: 0 auto;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--wps-lift, 0px));
 }
-@supports (height: 100dvh) {
-  :where(.wps:not([data-device="desktop"]))[data-concept="new-year-sale"] .wps-dialog { max-height: calc(100dvh - 32px); }
-}
-:where(.wps:not([data-device="desktop"])).is-open[data-concept="new-year-sale"] .wps-dialog {
-  transform: translate(-50%, -50%) scale(1); opacity: 1; transition: transform 520ms var(--wps-ease-out), opacity 300ms ease, visibility 0s;
-}
-:where(.wps:not([data-device="desktop"]))[data-concept="new-year-sale"] .wps-grab { display: none; }
-:where(.wps:not([data-device="desktop"]))[data-concept="new-year-sale"] .wps-close { top: 8px; right: 8px; }
-.wps[data-reduced="true"]:not([data-device="desktop"])[data-concept="new-year-sale"] .wps-dialog { transform: translate(-50%, -50%) !important; }
-/* the kicker goes on a phone (the headline and a button that says newsletter are enough); the label stays for screen readers */
-:where(.wps:not([data-device="desktop"])) .ny-kicker { display: none; }
+:where(.wps:not([data-device="desktop"])) .ny-seal { width: 56px; height: 56px; top: 6px; left: 14px; }
+:where(.wps:not([data-device="desktop"])) .ny-seal-year { font-size: 15px; }
+:where(.wps:not([data-device="desktop"])) .ny-band { height: 42px; }
+:where(.wps:not([data-device="desktop"])) .ny-kicker { left: 82px; }
+:where(.wps:not([data-device="desktop"])) .ny-side { padding: 22px 16px 14px; }
+:where(.wps:not([data-device="desktop"])) .ny-title { font-size: 18.5px; }
+:where(.wps:not([data-device="desktop"])) .ny-title.is-long { font-size: 17px; }
 :where(.wps:not([data-device="desktop"])) .ny-form .wps-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* the night is a band with the year in it, and it stays for the thank-you */
-:where(.wps:not([data-device="desktop"])) .ny-scene { height: 96px; }
-:where(.wps:not([data-device="desktop"])) .ny.is-done .ny-side { padding-top: 22px; }
-:where(.wps:not([data-device="desktop"])) .ny-title.is-long { font-size: clamp(21px, 5.8vw, 26px); }
-/* typing: the card stands at the top of what the keyboard leaves, and may scroll there */
-:where(.wps:not([data-device="desktop"])).is-kb[data-concept="new-year-sale"] .wps-dialog {
-  top: calc(var(--wps-vvtop, 0px) + 8px); max-height: calc(var(--wps-vvh, 100%) - 16px); transform: translateX(-50%); transition: opacity 300ms ease, visibility 0s;
+:where(.wps:not([data-device="desktop"])) .ny-form .wps-consent { font-size: 11px; line-height: 1.42; }
+/* a phone's flecks stand still (the user: "vi skal jo ikke have noget hvor mobil cpu er et issue") */
+:where(.wps:not([data-device="desktop"])) .ny-fleck { animation: none; }
+/* typing: the card's foot stays on top of the keyboard, and the card may scroll in what is left */
+.wps:not([data-device="desktop"]).is-kb.is-open[data-concept="new-year-sale"] .wps-dialog {
+  bottom: auto; top: calc(var(--wps-vvtop, 0px) + var(--wps-vvh, 100vh) - 8px); transform: translateY(-100%);
+  max-height: calc(var(--wps-vvh, 100vh) - 16px); transition: opacity 300ms ease, visibility 0s;
 }
-.wps[data-reduced="true"]:not([data-device="desktop"]).is-kb[data-concept="new-year-sale"] .wps-dialog { transform: translateX(-50%) !important; }
-/* a short view (a 360x640 Android, an iPhone SE): a lower band and a smaller headline */
-@media (max-height: 700px) {
-  :where(.wps:not([data-device="desktop"])) .ny-scene { height: 60px; }
-  :where(.wps:not([data-device="desktop"])) .ny-yl { font-size: 44px; }
-  :where(.wps:not([data-device="desktop"])) .ny-side { padding: 12px 18px 14px; }
-  :where(.wps:not([data-device="desktop"])) .ny-title { font-size: 21px; margin-bottom: 6px; }
-  :where(.wps:not([data-device="desktop"])) .ny-proof { font-size: 12.5px; margin-bottom: 10px; }
-  :where(.wps:not([data-device="desktop"])) .ny-title.is-long { font-size: 19.5px; }
-  /* the consent stays dark enough to read (6:1); on a short view it gives half a pixel of size, never contrast */
-  :where(.wps:not([data-device="desktop"])) .ny-form .wps-consent { font-size: 11.5px; line-height: 1.45; }
-}
-@media (max-width: 359px) {
-  :where(.wps:not([data-device="desktop"])) .ny-side { padding: 14px 16px 18px; }
-}
-
-/* ---- a computer: an editorial night - "20" over "27" large, the notification at its foot - and the ask beside it ---- */
-@media (min-width: 760px) {
-  .wps[data-device="desktop"][data-concept="new-year-sale"] .wps-dialog { width: min(900px, calc(100vw - 48px)); }
-  :where(.wps[data-device="desktop"]) .ny { grid-template-columns: 380px minmax(0, 1fr); min-height: 560px; }
-  :where(.wps[data-device="desktop"]) .ny-scene { align-items: flex-start; justify-content: space-between; padding: 46px 34px 30px; }
-  :where(.wps[data-device="desktop"]) .ny-scene::after { left: auto; top: 0; width: 2px; height: auto; background: linear-gradient(180deg, rgba(233, 211, 161, 0), rgba(233, 211, 161, 0.7) 50%, rgba(233, 211, 161, 0)); }
-  :where(.wps[data-device="desktop"]) .ny-year { flex-direction: column; gap: 0; margin: 6px 0 0 -6px; }
-  :where(.wps[data-device="desktop"]) .ny-yl { font-size: 172px; line-height: 0.8; }
-  :where(.wps[data-device="desktop"]) .ny-yl + .ny-yl { margin-left: 0.32em; }
-  :where(.wps[data-device="desktop"]) .ny-yl::after { animation: ny-glint 2.2s ease-in-out 900ms both, ny-glint-idle 7s ease-in-out 4s infinite; }
-  :where(.wps[data-device="desktop"]) .ny-year.is-lit .ny-yl::after { animation: none; }
-  :where(.wps[data-device="desktop"]) .ny-year.is-cheer .ny-yl::after { animation: ny-glint 900ms ease-in-out 80ms both; }
-  :where(.wps[data-device="desktop"]) .ny-side { align-self: center; padding: 48px 46px 42px 44px; }
-  :where(.wps[data-device="desktop"]) .ny-title { font-size: 36px; margin-bottom: 14px; }
-  :where(.wps[data-device="desktop"]) .ny-rule { display: block; width: 44px; height: 2px; margin: 0 0 14px; background: linear-gradient(90deg, #b8955a, #f1dca2); border-radius: 2px; }
-}
+.wps[data-reduced="true"]:not([data-device="desktop"]).is-kb[data-concept="new-year-sale"] .wps-dialog { transform: translateY(-100%) !important; }
 
 /* reduced motion: everything in place, nothing moving */
-.wps[data-reduced="true"] .ny-fall { animation: none !important; transform: translateY(var(--rest)); }
-.wps[data-reduced="true"] .ny-fall i, .wps[data-reduced="true"] .ny-bub i { animation: none !important; transform: rotate(28deg); }
-.wps[data-reduced="true"] .ny-bub { animation: none !important; transform: translateY(calc(30% + var(--sway) * 3)); opacity: 0.7; }
-.wps[data-reduced="true"] .ny-burst.is-ambient { animation: none !important; opacity: 0; }
-.wps[data-reduced="true"] .ny-burst.is-opening { animation: none !important; opacity: 0.35; transform: scale(0.9); }
-.wps[data-reduced="true"] .ny-yl, .wps[data-reduced="true"] .ny-yl::after, .wps[data-reduced="true"] .ny-note { animation: none !important; }
+.wps[data-reduced="true"] .ny-seal, .wps[data-reduced="true"] .ny-seal-face::after, .wps[data-reduced="true"] .ny-fleck { animation: none !important; }
+.wps[data-reduced="true"] .ny-seal-face::after { display: none; }
 .wps[data-reduced="true"] .ny-check-path { stroke-dashoffset: 0; }

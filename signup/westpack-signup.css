@@ -56,6 +56,8 @@
 }
 .wps-dialog.is-dragging { transition: none; }
 .wps.is-open .wps-overlay { opacity: 1; pointer-events: auto; }
+/* a card that leaves the store usable (an experience with modal: false) has no overlay at all */
+.wps.is-nonmodal .wps-overlay { display: none; }
 .wps.is-open .wps-dialog { transform: translateY(0); visibility: visible; transition: transform 560ms var(--wps-ease-out), visibility 0s; }
 .wps-grab { position: sticky; top: 0; z-index: 3; height: 0; }
 .wps-grab::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: rgba(23, 22, 20, 0.22); }

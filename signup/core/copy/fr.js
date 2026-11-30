@@ -126,10 +126,6 @@
     "title": "On vous dit quand les soldes du Nouvel An commencent, directement dans votre boîte mail.",
     "proof": "Plus de 20 000 personnes en Europe et aux États-Unis reçoivent déjà la newsletter.",
     "successTitle": "C’est fait.",
-    "done": "On vous écrit quand les soldes du Nouvel An commencent.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Les soldes du Nouvel An ont commencé",
-    "mailPreview": "Les produits en fin de série sont soldés, dans la limite des stocks disponibles.",
-    "mailTime": "janvier"
+    "done": "On vous écrit quand les soldes du Nouvel An commencent."
   }
 };

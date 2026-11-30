@@ -126,10 +126,6 @@
     "title": "Dozviete sa, keď sa novoročný výpredaj začne – priamo vo vašej schránke.",
     "proof": "Viac ako 20 000 ľudí v Európe a USA už dostáva newsletter.",
     "successTitle": "Ste v tom.",
-    "done": "Napíšeme vám, keď sa novoročný výpredaj začne.",
-    "mailFrom": "Westpack",
-    "mailSubject": "Novoročný výpredaj sa začal",
-    "mailPreview": "Produkty vyradené z ponuky sú zlacnené – do vypredania zásob.",
-    "mailTime": "január"
+    "done": "Napíšeme vám, keď sa novoročný výpredaj začne."
   }
 };
