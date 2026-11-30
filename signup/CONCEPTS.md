@@ -146,6 +146,10 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   i biblen tælles den for sig – den er ikke en ny "Shown", og tilmeldinger gennem den står under "Signed up".
   Prøvet på DE computer, DK iPhone og en 360 px Android: kort → luk → teaser; næste side: teaser, intet kort; tryk → kortet;
   luk → teaser igen; × → væk; næste side: ingenting.
+  **Ét lille kort, ikke to** (30/11, brugeren med teaseren og Lab'ens gamle grønne telefonkort side om side: "Kan de
+  ikke være ens"): for en oplevelse med en teaser er det lille kort altid teaseren – `showPeek` viser den, og Preview
+  tilbyder ikke "Phone card first" for den. Det grønne kort vises ikke på butikkerne længere (telefoner får selve
+  oplevelsen efter 6 s siden 23/11); Preview siger det nu om de andre oplevelser.
 - **Cookie-knappen kan komme efter kortet** (DE, computer, 30/11): kortet lå over Cookie Informations knap én gang ud af
   fem, fordi knappen dukkede op, efter kortet havde målt. Kortet måler nu igen hvert sekund, mens det er fremme, og
   løfter sig fri inden for et sekund (prøvet ved at tage knappen ud og sætte den ind igen).

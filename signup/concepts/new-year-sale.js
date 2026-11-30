@@ -35,7 +35,6 @@
  */
 (function () {
   const CHECK = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".3"/><path class="ny-check-path" d="M14 25l7 7 13-15" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const ENVELOPE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7.5l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   // fireworks in the midnight band, placed by hand: [left %, top %, size px, colour, cycle s, delay s]
   const FIREWORKS = {
     desktop: [[40, 40, 66, "gold", 4.4, 0.35], [57, 34, 52, "red", 4.4, 1.2], [70, 46, 60, "white", 4.4, 2.1], [48, 30, 44, "red", 4.4, 3.1]],
@@ -134,9 +133,5 @@
     return el("span", { class: "ny-tseal" }, [el("span", { class: "ny-seal-sparks" }), el("span", { class: "ny-seal-ring" }), el("span", { class: "ny-seal-face" }, [ctx.svg(CLOCK)])]);
   }
 
-  function peekVisual(ctx) {
-    return ctx.el("span", { class: "ny-peek-mail" }, [ctx.svg(ENVELOPE)]);
-  }
-
-  window.WestpackSignup.registerConcept("new-year-sale", { mount, peekVisual, teaserVisual, modal: false });
+  window.WestpackSignup.registerConcept("new-year-sale", { mount, teaserVisual, modal: false });
 })();

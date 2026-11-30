@@ -528,3 +528,14 @@ test("the Lab's Preview can show the teaser: a button for an experience that has
   const view = fs.readFileSync(path.join(ROOT, "src", "signup-lab.js"), "utf8");
   assert.match(view, /previewHasTeaser\(\) \? `<button[^`]*data-preview-open="teaser">Teaser in the corner<\/button>` : ""/);
 });
+
+test("an experience with a teaser has one small card: the old phone card is the teaser for it, in the stores and the Preview", () => {
+  // the user, 2026-11-30, with the teaser and the old green phone card side by side: "Kan de ikke være ens"
+  const shell = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.js"), "utf8");
+  assert.match(shell, /async function showPeek\(\) \{\s*if \(peekShown \|\| isOpen\) return;[\s\S]{0,200}if \(R\.TEASER_CONCEPTS\.includes\(concept\)\) return showTeaser\(/);
+  const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
+  assert.doesNotMatch(src, /peekVisual/, "no second small card of its own");
+  const view = fs.readFileSync(path.join(ROOT, "src", "signup-lab.js"), "utf8");
+  assert.match(view, /if \(p\.open === "peek" && previewHasTeaser\(\)\) return "teaser";/);
+  assert.match(view, /\$\{previewHasTeaser\(\) \? "" : `<button[^`]*data-preview-open="peek">Phone card first<\/button>`\}/);
+});

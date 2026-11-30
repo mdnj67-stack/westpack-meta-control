@@ -317,6 +317,8 @@
   // ---------- peek: the small card phones and tablets get instead of an interruption ----------
   async function showPeek() {
     if (peekShown || isOpen) return;
+    // an experience with a teaser has one small card, and it is the teaser (the user, 2026-11-30: "Kan de ikke være ens")
+    if (R.TEASER_CONCEPTS.includes(concept)) return showTeaser(OPTS.mode === "preview" || R.peekAllowed(state, now()));
     if (!R.peekAllowed(state, now())) return;
     peekShown = true;
     if (!shadow) buildShell();
