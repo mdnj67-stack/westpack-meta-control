@@ -437,7 +437,7 @@ test("new year sale: a card that leaves the store usable, nothing before the ema
   // the user, 2026-11-30: "den her pop up virker meget stor ... knapt så intrusive"
   const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
   assert.match(src, /registerConcept\("new-year-sale", \{[^}]*modal: false[^}]*\}\)/, "it opens as a non-modal card");
-  assert.match(src, /return \{ initialFocus: null \}/, "it takes no focus when it arrives");
+  assert.match(src, /return \{ initialFocus: null[,}]/, "it takes no focus when it arrives");
   assert.match(src, /const ask = el\("div", \{ class: "ny-ask" \}[\s\S]*?el\("div", \{ class: "ny-form[^"]*" \}, \[form\.form\]\)/);
   assert.doesNotMatch(src, /checked:\s*true|"checked"/, "nothing pre-ticked");
   // the band says what it is - the store's newsletter - on every device
@@ -538,4 +538,25 @@ test("an experience with a teaser has one small card: the old phone card is the 
   const view = fs.readFileSync(path.join(ROOT, "src", "signup-lab.js"), "utf8");
   assert.match(view, /if \(p\.open === "peek" && previewHasTeaser\(\)\) return "teaser";/);
   assert.match(view, /\$\{previewHasTeaser\(\) \? "" : `<button[^`]*data-preview-open="peek">Phone card first<\/button>`\}/);
+});
+
+test("new year sale: the clock counts down as the address is typed, and midnight over the store only after a signup", () => {
+  // the user, 2026-11-30: "kan vi udvikle mere på det. Altså kan vi gøre noget sygt"
+  const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
+  // typing moves the minute hand from five to midnight towards twelve; nothing is sent while typing
+  assert.match(src, /form\.input\.addEventListener\("input", \(\) => \{[\s\S]*?hands\.min\.style\.transform = `rotate\(\$\{\(-30 \+ 24 \* p\)/);
+  // the finale runs from done(), which only the signup form's onSuccess calls - never before Klaviyo accepted
+  assert.match(src, /ctx\.signupForm\(\{ compact: true, onSuccess: \(\) => done\(\) \}\)/);
+  assert.match(src, /function done\(\) \{[\s\S]*?if \(!ctx\.reducedMotion\) \{[\s\S]*?stopFinale = finale\(ctx,/, "reduced motion gets no finale");
+  assert.equal((src.match(/= finale\(ctx,/g) || []).length, 1, "one place starts it");
+  // it removes itself, and goes with the card if the card goes first
+  assert.match(src, /setTimeout\(end, FINALE_MS \+ 400\)/);
+  assert.match(src, /return \{ initialFocus: null, destroy: \(\) => stopFinale\(\) \}/);
+  // the logo is the store's own: the paths match the SVG file, mark in red, name in white gold
+  const svg = fs.readFileSync(path.join(ROOT, "signup", "assets", "brand", "westpack-logo.svg"), "utf8");
+  const files = [...svg.matchAll(/<path d="([^"]+)"/g)].length;
+  const copied = (src.match(/\{"red":(true|false),"d":"M/g) || []).length;
+  assert.equal(copied, files, "every path of the store's logo");
+  const css = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.css"), "utf8");
+  assert.match(css, /\.ny-finale \{[^}]*pointer-events: none/, "nothing on the store is ever in its way");
 });

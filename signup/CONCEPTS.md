@@ -150,6 +150,17 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   ikke være ens"): for en oplevelse med en teaser er det lille kort altid teaseren – `showPeek` viser den, og Preview
   tilbyder ikke "Phone card first" for den. Det grønne kort vises ikke på butikkerne længere (telefoner får selve
   oplevelsen efter 6 s siden 23/11); Preview siger det nu om de andre oplevelser.
+- **Uret tæller ned, og det slår tolv over butikken** (30/11, brugeren: "kan vi gøre noget sygt"). Mens adressen skrives,
+  går minutviseren fra fem i tolv mod tolv; er adressen hel, står den på et minut i tolv, og seglet gløder. Selve
+  tilmeldingen slår tolv: viserne går op, og – kun når Klaviyo har taget imod – falder natten over butikken i et par
+  sekunder, en raket stiger fra seglet, springer ud, og gnisterne flyver ud og lægger sig som butikkens eget logo (mærket
+  i butikkens rød, navnet i hvidguld), står og falder som glimmer, før lyset kommer tilbage (~3,9 s, `finale()`). Det
+  ligger under kortet og over butikken med `pointer-events: none`, så intet på siden er i vejen, og fjerner sig selv; ved
+  "reduceret bevægelse" sker kun viserne. Logoet er butikkens egne stier fra `assets/brand/westpack-logo.svg`, kopieret
+  ind i koden, fordi et lærred ikke må aflæse et billede fra et andet domæne (en test holder dem ens). Målt: 60 billeder
+  i sekundet på computer og telefon; en telefon på en fjerdedel af CPU'en holder medianen med enkelte tunge billeder.
+  Kortets egen konfetti ved tilmelding er taget ud – det her erstatter den. Playwrights skærmbilleder viser natten
+  lysere, end den er; mål pixlen (hvid side under natten: ca. 72,73,83).
 - **Cookie-knappen kan komme efter kortet** (DE, computer, 30/11): kortet lå over Cookie Informations knap én gang ud af
   fem, fordi knappen dukkede op, efter kortet havde målt. Kortet måler nu igen hvert sekund, mens det er fremme, og
   løfter sig fri inden for et sekund (prøvet ved at tage knappen ud og sætte den ind igen).
