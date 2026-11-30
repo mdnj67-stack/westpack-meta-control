@@ -243,6 +243,8 @@
       el("span", { class: "ny-pop" }, POP.map(([angle, dist, colour, shape]) =>
         el("span", { class: `ny-bit is-${colour} is-${shape}`, style: `--dx:${(Math.cos(angle * Math.PI / 180) * dist).toFixed(1)}px;--dy:${(Math.sin(angle * Math.PI / 180) * dist).toFixed(1)}px;--turn:${angle * 2}deg` }))),
       el("span", { class: "ny-seal-sparks" }),
+      // the countdown: a ring of light that fills as the address is typed
+      el("span", { class: "ny-seal-count" }),
       el("span", { class: "ny-seal-ring" }),
       el("span", { class: "ny-seal-face" }, [ctx.svg(CLOCK)]),
     ]);
@@ -263,17 +265,22 @@
     const card = el("div", { class: "ny" }, [band, seal, el("div", { class: "ny-body" }, [ask, doneView])]);
     stage.appendChild(card);
 
-    // the clock counts down as the address is typed: five to midnight, then a minute to midnight when it is a whole
-    // address - the signup is what strikes twelve
+    // the clock counts down as the address is typed: a ring of light round the seal fills clockwise with every letter,
+    // and the minute hand ticks a whole minute at a time from five to midnight to one minute to - the signup is what
+    // strikes twelve. (A hand moving a degree a letter was there and nobody saw it: the user, 2026-11-30, "Der sker ikke
+    // noget med uret når jeg skriver".)
     const hands = { min: seal.querySelector(".ny-hand-min"), hour: seal.querySelector(".ny-hand-hour") };
     const WHOLE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}$/;
     form.input.addEventListener("input", () => {
       const v = form.input.value.trim();
-      const p = WHOLE.test(v) ? 1 : Math.min(0.8, v.length / 24);
-      seal.classList.add("is-counting");
-      seal.classList.toggle("is-ready", p === 1);
-      if (hands.min) hands.min.style.transform = `rotate(${(-30 + 24 * p).toFixed(1)}deg)`;
-      if (hands.hour) hands.hour.style.transform = `rotate(${(-2.5 + 2 * p).toFixed(2)}deg)`;
+      const whole = WHOLE.test(v);
+      const p = whole ? 1 : Math.min(0.9, v.length / 22);
+      const minute = whole ? 4 : Math.min(3, Math.floor(p * 4.2));
+      seal.classList.toggle("is-counting", v.length > 0);
+      seal.classList.toggle("is-ready", whole);
+      seal.style.setProperty("--p", p.toFixed(3));
+      if (hands.min) hands.min.style.transform = `rotate(${-30 + 6 * minute}deg)`;
+      if (hands.hour) hands.hour.style.transform = `rotate(${(-2.5 + 0.5 * minute).toFixed(1)}deg)`;
     });
     let stopFinale = () => {};
 

@@ -544,7 +544,7 @@ test("new year sale: the clock counts down as the address is typed, and midnight
   // the user, 2026-11-30: "kan vi udvikle mere på det. Altså kan vi gøre noget sygt"
   const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
   // typing moves the minute hand from five to midnight towards twelve; nothing is sent while typing
-  assert.match(src, /form\.input\.addEventListener\("input", \(\) => \{[\s\S]*?hands\.min\.style\.transform = `rotate\(\$\{\(-30 \+ 24 \* p\)/);
+  assert.match(src, /form\.input\.addEventListener\("input", \(\) => \{[\s\S]*?seal\.style\.setProperty\("--p", p\.toFixed\(3\)\);[\s\S]*?hands\.min\.style\.transform = `rotate\(\$\{-30 \+ 6 \* minute\}deg\)`/, "a ring that fills, and a hand that ticks whole minutes");
   // the finale runs from done(), which only the signup form's onSuccess calls - never before Klaviyo accepted
   assert.match(src, /ctx\.signupForm\(\{ compact: true, onSuccess: \(\) => done\(\) \}\)/);
   assert.match(src, /function done\(\) \{[\s\S]*?if \(!ctx\.reducedMotion\) \{[\s\S]*?stopFinale = finale\(ctx,/, "reduced motion gets no finale");

@@ -121,7 +121,21 @@
 @keyframes ny-glint { 0% { transform: translateX(-120%); } 24%, 100% { transform: translateX(120%); } }
 /* signed up: midnight - the hands go to twelve, the second hand steps aside, and the seal strikes */
 /* typing counts the clock down (new-year-sale.js): the hands follow the address quickly, and a whole address glows */
-.ny-seal.is-counting .ny-hand { transition-duration: 260ms; }
+/* each minute is a tick: quick, with a little overshoot, like a station clock */
+.ny-seal.is-counting .ny-hand { transition: transform 260ms cubic-bezier(0.3, 1.9, 0.5, 1); }
+/* the countdown ring: gold light round the rim, filling clockwise from twelve as the address is typed (--p, 0..1) */
+.ny-seal-count {
+  position: absolute; inset: -6px; border-radius: 50%; opacity: 0; transition: opacity 200ms ease;
+  background: conic-gradient(#FFF3C4 0turn, #FFD36B calc(var(--p, 0) * 1turn), rgba(255, 211, 107, 0) calc(var(--p, 0) * 1turn));
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5.5px), #000 calc(100% - 5px), #000 calc(100% - 1px), transparent 100%);
+  mask: radial-gradient(closest-side, transparent calc(100% - 5.5px), #000 calc(100% - 5px), #000 calc(100% - 1px), transparent 100%);
+  filter: drop-shadow(0 0 3px rgba(255, 214, 120, 0.95));
+}
+.ny-seal.is-counting .ny-seal-count { opacity: 1; }
+/* a whole address: the ring is closed and breathes */
+.ny-seal.is-ready .ny-seal-count { animation: ny-ready 900ms ease-in-out infinite alternate; }
+@keyframes ny-ready { from { filter: drop-shadow(0 0 3px rgba(255, 214, 120, 0.95)); } to { filter: drop-shadow(0 0 9px rgba(255, 222, 140, 1)); } }
+.wps[data-reduced="true"] .ny-seal.is-ready .ny-seal-count { animation: none; }
 .ny-seal.is-ready .ny-seal-face { box-shadow: inset 0 0 0 1.5px rgba(255, 244, 210, 0.65), inset 0 -3px 6px rgba(80, 55, 18, 0.35), 0 0 0 2px rgba(255, 236, 170, 0.9), 0 0 16px rgba(255, 214, 120, 0.85); }
 .ny.is-done .ny-hand-hour, .ny.is-done .ny-hand-min { transform: rotate(0deg); }
 .ny.is-done .ny-hand-sec { opacity: 0; }

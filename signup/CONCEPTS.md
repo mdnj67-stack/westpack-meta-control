@@ -151,7 +151,10 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   tilbyder ikke "Phone card first" for den. Det grønne kort vises ikke på butikkerne længere (telefoner får selve
   oplevelsen efter 6 s siden 23/11); Preview siger det nu om de andre oplevelser.
 - **Uret tæller ned, og det slår tolv over butikken** (30/11, brugeren: "kan vi gøre noget sygt"). Mens adressen skrives,
-  går minutviseren fra fem i tolv mod tolv; er adressen hel, står den på et minut i tolv, og seglet gløder. Selve
+  fyldes en ring af guldlys om seglet med uret for hvert bogstav, og minutviseren tikker et helt minut ad gangen fra fem
+  i tolv; er adressen hel, står den på et minut i tolv, og ringen er lukket og gløder. (Først flyttede viseren sig en
+  grad pr. bogstav, og brugeren så intet: "Der sker ikke noget med uret når jeg skriver". En bevægelse skal kunne ses i
+  Lab'ens 66 %.) Selve
   tilmeldingen slår tolv: viserne går op, og – kun når Klaviyo har taget imod – falder natten over butikken i et par
   sekunder, en raket stiger fra seglet, springer ud, og gnisterne flyver ud og lægger sig som butikkens eget logo (mærket
   i butikkens rød, navnet i hvidguld), står og falder som glimmer, før lyset kommer tilbage (~3,9 s, `finale()`). Det
