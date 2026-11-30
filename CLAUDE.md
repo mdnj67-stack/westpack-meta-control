@@ -1845,6 +1845,16 @@ per-store pages, not a move. The send script refuses a page without the block.
 - **The token resolves only in this app's store.** `surveys/customer-feedback-2026/recipients.json` (Blob) holds
   company, contact name, market, lifetime value and the link - never e-mail or phone; those stay in the local Excel
   list. `?action=who` (public) returns the company name for a token so the post can greet it.
+- **Each customer carries its Navision debtor number where one is known** (30/11, the user: "tilføje debitor nr på den
+  enkelte kunde"): `debitor` + `debitorKilde` on the recipient - `ordre` when one of the customer's webshop order numbers
+  is a Navision customer's first order (the link build.js made), `navn` when exactly one Navision customer in the same
+  country has the company's name, legal form ignored (EU-store rows have no country: unique in all of Navision). On the
+  2,015 customers with both, they agreed 2,010 times; the five were companies with two numbers. 3,021 of 3,391 have
+  one (2,334 / 687); Navision's customer data starts May 2019, so older customers cannot be found. Shown under the
+  company in Answers and Mail that came back ("· by name" when matched by name), as a column under Customers and links,
+  in every CSV, and the filter finds it. Set by the gitignored `add-debitor.js` in the send kit, which re-reads the
+  production list, adds the two fields and posts it back whole (`?action=recipients` replaces), refusing if the token
+  set would change. A list posted without the fields drops them - run it again after any re-upload.
 - **A written answer, nothing to pick** (the user, 2026-11-13: "Kan man få dem til at skrive et svar? Så man ikke kan
   vælge? ... skrevne og specifikke svar så har det mere værdi"). Question 1 is one large field ("in your own words; the
   more specific the better; one sentence is enough"), sendable from 12 letters. **No example answers** - examples get copied instead of the
