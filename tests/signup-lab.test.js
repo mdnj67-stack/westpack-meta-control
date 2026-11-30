@@ -560,3 +560,14 @@ test("new year sale: the clock counts down as the address is typed, and midnight
   const css = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.css"), "utf8");
   assert.match(css, /\.ny-finale \{[^}]*pointer-events: none/, "nothing on the store is ever in its way");
 });
+
+test("the Lab's Preview can play a signup: only for an experience marked playable, and only ever as a dry run", () => {
+  // the user, 2026-11-30: "kan ikke helt se det i lab"
+  const { CONCEPTS } = require("../server/signup/control");
+  assert.deepEqual(CONCEPTS.filter((c) => c.playable).map((c) => c.id), ["new-year-sale"]);
+  const frame = fs.readFileSync(path.join(ROOT, "signup", "preview", "frame.html"), "utf8");
+  assert.match(frame, /if \(dry\) setTimeout\(function \(\) \{ var b = s\.querySelector\("\.wps\.is-open \.wps-btn-primary"\)/, "it only presses the button on a dry run");
+  assert.match(frame, /playSignup\(q\.get\("dry"\) === "1"\)/);
+  const view = fs.readFileSync(path.join(ROOT, "src", "signup-lab.js"), "utf8");
+  assert.match(view, /if \(p\.submit !== "test" \|\| previewOpen\(\) === "signup"\) q\.set\("dry", "1"\);/, "a played signup is always a dry run");
+});

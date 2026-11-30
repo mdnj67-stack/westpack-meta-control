@@ -27,7 +27,22 @@
 </picture>
 <div class="filler"></div>
 <script>
-  // ?market=<store code>&concept=<id>&open=1|peek|teaser&lang=..&reset=1 - the preview controls drive this page through the URL
+  // ?market=<store code>&concept=<id>&open=1|peek|teaser|signup&lang=..&reset=1 - the preview controls drive this page through the URL
+  // open=signup plays a signup: the experience opens, an address is typed into its field letter by letter and, on a dry
+  // run only, sent - so a reviewer sees what typing and signing up do (the New Year card's countdown and midnight).
+  function playSignup(dry) {
+    var root = document.querySelector("#westpack-signup");
+    var s = root && root.shadowRoot, input = s && s.querySelector(".wps.is-open .wps-input");
+    if (!input) return setTimeout(function () { playSignup(dry); }, 300);
+    var address = input.getAttribute("placeholder") || "name@company.com", i = 0;
+    input.focus();
+    (function type() {
+      input.value = address.slice(0, ++i);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      if (i < address.length) return setTimeout(type, 90);
+      if (dry) setTimeout(function () { var b = s.querySelector(".wps.is-open .wps-btn-primary"); if (b) b.click(); }, 700);
+    })();
+  }
   (function () {
     var q = new URLSearchParams(location.search);
     if (q.get("reset") === "1") { try { localStorage.removeItem("wps:v1"); sessionStorage.removeItem("wps:session:v1"); } catch (e) {} }
@@ -49,6 +64,7 @@
         var mode = q.get("open") || "1";
         if (mode === "peek") W.peek(q.get("concept"));
         else if (mode === "teaser") W.teaser(q.get("concept"));
+        else if (mode === "signup") setTimeout(function () { W.open(q.get("concept"), "preview"); setTimeout(function () { playSignup(q.get("dry") === "1"); }, 1600); }, 400);
         else if (mode !== "0") setTimeout(function () { W.open(q.get("concept"), "preview"); }, Number(q.get("delay") || 400));
       });
     };

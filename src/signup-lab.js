@@ -679,9 +679,14 @@ function previewHasTeaser() {
 }
 
 // An experience with a teaser has one small card, the teaser: "Phone card first" is not offered for it.
+function previewPlayable() {
+  return Boolean((state.status?.concepts || []).find((c) => c.id === previewConcept())?.playable);
+}
+
 function previewOpen() {
   const p = state.preview;
   if (p.open === "teaser" && !previewHasTeaser()) return "1";
+  if (p.open === "signup" && !previewPlayable()) return "1";
   if (p.open === "peek" && previewHasTeaser()) return "teaser";
   return p.open;
 }
@@ -689,7 +694,8 @@ function previewOpen() {
 function previewSrc() {
   const p = state.preview;
   const q = new URLSearchParams({ market: p.market, concept: previewConcept(), open: previewOpen(), reset: "1", track: "" });
-  if (p.submit !== "test") q.set("dry", "1");
+  // a played signup is always a dry run: nothing a reviewer did not type reaches Klaviyo
+  if (p.submit !== "test" || previewOpen() === "signup") q.set("dry", "1");
   return `/signup/preview/frame.html?${q}`;
 }
 
@@ -719,6 +725,7 @@ function renderPreviewControls() {
       <span class="signup-env-label">Opens as</span>
       <div class="wp-segment" role="radiogroup" aria-label="Opens as">
         <button class="wp-segment-item ${previewOpen() === "1" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "1"}" data-preview-open="1">The experience</button>
+        ${previewPlayable() ? `<button class="wp-segment-item ${previewOpen() === "signup" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "signup"}" data-preview-open="signup">A signup, played</button>` : ""}
         ${previewHasTeaser() ? `<button class="wp-segment-item ${previewOpen() === "teaser" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "teaser"}" data-preview-open="teaser">Teaser in the corner</button>` : ""}
         ${previewHasTeaser() ? "" : `<button class="wp-segment-item ${previewOpen() === "peek" ? "active" : ""}" type="button" role="radio" aria-checked="${previewOpen() === "peek"}" data-preview-open="peek">Phone card first</button>`}
       </div>
@@ -730,9 +737,9 @@ function renderPreviewControls() {
         <button class="wp-segment-item ${p.submit === "test" ? "active" : ""}" type="button" role="radio" aria-checked="${p.submit === "test"}" data-preview-submit="test">Real, to the TEST list</button>
       </div>
     </div>
-    <p class="signup-preview-note">${p.submit === "test"
+    <p class="signup-preview-note">${previewOpen() === "signup" ? "" : p.submit === "test"
       ? "A signup here really reaches Klaviyo: the TEST list in the DK account, never a newsletter. It shows up under Signups → Staging &amp; tests. Klaviyo's bot protection may suppress repeated test signups from one machine."
-      : "Dry run: the signup is answered as Klaviyo would answer it, and nothing is sent."} ${previewOpen() === "peek" ? "The small card a phone used to get before the experience. No store shows it first any more: since 23 November a phone gets the experience itself after 6 seconds." : ""}${previewOpen() === "teaser" ? "The teaser is what a visitor keeps in the corner after closing the card without signing up, on this page and the next ones until its x. A tap opens the card again." : ""}${previewOpen() === "1" && previewHasTeaser() ? "Close the card without signing up to see the teaser it leaves in the corner." : ""}</p>
+      : "Dry run: the signup is answered as Klaviyo would answer it, and nothing is sent."} ${previewOpen() === "peek" ? "The small card a phone used to get before the experience. No store shows it first any more: since 23 November a phone gets the experience itself after 6 seconds." : ""}${previewOpen() === "teaser" ? "The teaser is what a visitor keeps in the corner after closing the card without signing up, on this page and the next ones until its x. A tap opens the card again." : ""}${previewOpen() === "1" && previewHasTeaser() ? "Close the card without signing up to see the teaser it leaves in the corner." : ""}${previewOpen() === "signup" ? "An address is typed and signed up for you as a dry run, so you see the clock count down and midnight strike over the store. Nothing is sent. Show again plays it again." : ""}</p>
     <div class="wp-button-group">
       <button class="wp-button is-primary is-sm" type="button" data-preview-again>Show again</button>
       <a class="wp-button is-sm" href="${STAGING_ORIGIN}/${escapeHtml(market.code)}/?wps=${escapeHtml(concept)}" target="_blank" rel="noopener" title="${stagingTagged ? "Opens the experience on the real staging store, on the TEST list" : "The staging store for this market does not carry the tag (by the last store check)"}">On the staging store ↗</a>
