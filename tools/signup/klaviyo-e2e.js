@@ -18,7 +18,7 @@ const { chromium, devices } = require(path.join(ROOT, "tmp", "playwright-runner"
 const { getConfig } = require(path.join(ROOT, "server", "lib", "config.js"));
 const { TEST_TARGET } = require(path.join(ROOT, "signup", "core", "markets.js"));
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 const serve = () => new Promise((resolve) => {
   const s = http.createServer((req, res) => {
     const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));

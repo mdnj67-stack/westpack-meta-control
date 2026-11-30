@@ -25,7 +25,7 @@ const { chromium, devices } = require(path.join(ROOT, "tmp", "playwright-runner"
 const R = require(path.join(ROOT, "signup", "core", "rules.js"));
 const { MARKETS, TEST_TARGET } = require(path.join(ROOT, "signup", "core", "markets.js"));
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".webp": "image/webp", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".webp": "image/webp", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 const copyOf = (lang) => { const sb = {}; sb.globalThis = sb; vm.runInNewContext(fs.readFileSync(path.join(ROOT, "signup", "core", "copy", `${lang}.js`), "utf8"), sb); return sb.WestpackSignupCopy[lang]; };
 const lum = (rgb) => { const c = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const rgb = (s) => (String(s).match(/[\d.]+/g) || []).slice(0, 3).map(Number);

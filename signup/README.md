@@ -12,7 +12,7 @@ script-linje og tilmelder direkte i Klaviyo med korrekt samtykke. Bygget 2026-10
 |---|---|---|
 | Logo-studiet | `concepts/logo-studio.js/.css` | Dit brandnavn – eller dit eget logo – i folie på seks rigtige Westpack-låg og en bærepose, i logomodulets 26 foliefarver, live, med lys der følger musen/fingeren. Primært koncept. |
 | Pakket & sendt | `concepts/pack-and-ship.js/.css` | Formularen er oplevelsen: adressen printes på et forsendelsesmærkat. |
-| Nytårsudsalg | `concepts/new-year-sale.js/.css` | "Få besked, når nytårsudsalget starter – direkte i din indbakke." Et kort i hjørnet, der lader butikken virke (ingen mørk baggrund, ingen låst side), med et guldfolie-segl med årstallet; e-mailfeltet med det samme. Kører live kun 1/11–3/1 (`CONCEPT_SEASONS`), derefter falder butikkerne tilbage til Logo-studiet. Aldrig "eksklusivt" eller "først". Se `CONCEPTS.md`. |
+| Nytårsudsalg | `concepts/new-year-sale.js/.css` | "Få besked, når nytårsudsalget starter – direkte i din indbakke." Et kort i hjørnet i webshoppens egen stil (hvidt, Inter, rød knap, logoet), der lader butikken virke (ingen mørk baggrund, ingen låst side), med et segl i rød folie med årstallet; e-mailfeltet med det samme. Kører live kun 1/11–3/1 (`CONCEPT_SEASONS`), derefter falder butikkerne tilbage til Logo-studiet. Aldrig "eksklusivt" eller "først". Se `CONCEPTS.md`. |
 
 ## Sådan virker det
 

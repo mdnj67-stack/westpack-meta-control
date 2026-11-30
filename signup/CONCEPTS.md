@@ -105,11 +105,15 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   butikkens cookie-knap (Cookie Informations #Coi-Renew, z-index maks.) og løfter sig fri af den, så samtykkevalget altid
   kan ses og nås; chat-boblen (z-index 5000) ligger under kortet, mens det er fremme – at løfte et telefonkort over den
   satte det midt på skærmen.
-- **Udtrykket:** butikkens egen palet fra forsidens poser – mørkegrøn, creme, guld. Ét objekt gør det til nytår: et rundt
-  guldfolie-segl med det kommende år (november–december: næste år), som "stemples" ned på kortet, når det kommer – et
-  foliepræg, det Westpack laver – og glimter af og til. Et smalt grønt bånd bærer seglet, lidt konfetti (over og under
-  tekstlinjen, aldrig hen over den) og ordet nyhedsbrev, så det altid står, hvad man siger ja til. Ved tilmelding vender
-  seglet sig, og lidt konfetti falder over kortet. Telefonens konfetti står stille; ved "reduceret bevægelse" står alt.
-- Målt på de rigtige butikker 30/11: computer 384×411 px, telefon 45–52 % af højden uden mørk baggrund; intet overlap med
-  cookie-knappen.
+- **On brand** (30/11, brugeren: "kan vi visuelt gøre det mere on brand"): Westpacks egen webshop, aflæst på den live
+  butik – hvidt kort, Inter, næsten sorte fede overskrifter med stram spatiering, butikkens rød #D10A11 (mørkere #C30910)
+  til den tynde streg langs toppen (som den røde streg øverst på westpack.com) og knappen, felter med kant #E0E0E0 og 6 px
+  hjørner, butikkens eget logo (`assets/brand/westpack-logo.svg`, hentet fra butikken) og dens grønne #449A0F ("✓ Klar
+  til at bestille online") til takken. Ét objekt gør det til nytår: et segl i rød folie – brandets rød, logomodulets
+  metalliske rød – med det kommende år (november–december: næste år), der "stemples" ned på kortet, når det kommer, og
+  glimter af og til, med lidt konfetti ved siden af. Ved tilmelding vender seglet sig, og lidt konfetti falder over kortet.
+  På computer står "Westpacks nyhedsbrev" over overskriften; på telefon siger knappen og samtykketeksten det. Telefonens
+  konfetti står stille; ved "reduceret bevægelse" står alt. (Samme dag først i Lab'ens creme/grøn – den blev skiftet ud.)
+- Målt på de rigtige butikker 30/11: computer 384×455 px (13–16 % af skærmen), telefon 44–54 % af højden uden mørk
+  baggrund; intet overlap med cookie-knappen.
 - Teksterne er gpt-5.6's, ingen modersmålslæsning endnu.
