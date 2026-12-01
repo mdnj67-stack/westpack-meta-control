@@ -185,7 +185,7 @@ module.exports = async (req, res) => {
 
   if (req.method === "GET") {
     const action = requestedAction;
-    if (!new Set(["asana_status", "asana_projects", "asana_tasks", "asana_task", "asana_task_templates", "asana_users", "asset_proxy", "campaign_learning_status", "studio_draft_load", "audit_log", "asset_library_load"]).has(action)) {
+    if (!new Set(["asana_status", "asana_projects", "asana_tasks", "asana_task", "asana_task_templates", "asana_users", "asana_project_read", "asset_proxy", "campaign_learning_status", "studio_draft_load", "audit_log", "asset_library_load"]).has(action)) {
       sendJson(res, 400, { error: "Unsupported Campaign Brain GET action." });
       return;
     }
