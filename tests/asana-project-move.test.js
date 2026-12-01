@@ -22,6 +22,8 @@ function stub() {
     if (method === "GET" && route === "/tasks/701") return ok({ gid: "701", name: "Fund 01", assignee: null, parent: { gid: "700" } });
     if (method === "GET" && route === "/tasks/702") return ok({ gid: "702", name: "Theirs", assignee: { gid: "77" } });
     if (method === "GET" && route === "/tasks/703") return ok({ gid: "703", name: "Mine", assignee: { gid: OWNER } });
+    if (method === "GET" && route === "/tasks/704") return ok({ gid: "704", name: "Card", assignee: null, projects: [{ gid: "800" }] });
+    if (method === "GET" && route === "/tasks/705") return ok({ gid: "705", name: "Their card", assignee: null, projects: [{ gid: "801" }] });
     if (method === "GET" && route === "/projects/800") return ok({ gid: "800", name: "Retention", owner: { gid: OWNER }, permalink_url: "u", privacy_setting: "private" });
     if (method === "GET" && route === "/projects/801") return ok({ gid: "801", name: "Theirs", owner: { gid: "77" } });
     if (method === "GET" && route === "/projects/800/sections") return ok([{ gid: "s1", name: "Fund" }, { gid: "s2", name: "Spørgsmål" }]);
@@ -77,4 +79,13 @@ test("the routes exist: asana_project_read (GET) and asana_task_move (POST)", ()
   assert.match(source, /action === "asana_project_read"/);
   assert.match(source, /new Set\(\[[^\]]*"asana_project_read"[^\]]*\]\)\.has\(action\)/, "the GET allow-list lets asana_project_read through");
   assert.match(source, /requestedAction === "asana_task_move"/);
+});
+
+test("an unassigned card in the owner's own project can be moved; one in someone else's project cannot", async () => {
+  const s = stub();
+  try {
+    const r = await moveAsanaTaskToProject(config, { taskGid: "704", projectGid: "800", section: "Fund" });
+    assert.equal(r.detached, false);
+    await assert.rejects(moveAsanaTaskToProject(config, { taskGid: "705", projectGid: "800", section: "Fund" }), (e) => e.statusCode === 403);
+  } finally { s.restore(); }
 });

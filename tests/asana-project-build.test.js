@@ -108,6 +108,11 @@ function fakeAsana({ projects = [], failFirstTask = false } = {}) {
       const project = state.projects.find((item) => item.gid === route.split("/")[2]);
       return ok({ gid: project.gid, name: project.name, owner: { gid: project.owner }, permalink_url: `https://app.asana.com/0/${project.gid}`, team: { gid: project.team, name: "Team " + project.team } });
     }
+    if (method === "POST" && /^\/projects\/\d+\/sections\/insert$/.test(route)) {
+      const at = state.sections.findIndex((x) => x.gid === body.section); const [sec] = state.sections.splice(at, 1);
+      const to = state.sections.findIndex((x) => x.gid === (body.after_section || body.before_section)) + (body.after_section ? 1 : 0);
+      state.sections.splice(to, 0, sec); return ok({});
+    }
     throw new Error(`Unexpected ${method} ${route}`);
   };
   return { state, restore: () => { global.fetch = original; } };
@@ -288,6 +293,17 @@ test("privacy: private creates the project as private to the owner", async () =>
   try {
     await buildAsanaProject(config, { ...OUTLINE, privacy: "private" });
     assert.equal(asana.state.projects[0].privacy, "private");
+  } finally {
+    asana.restore();
+  }
+});
+
+test("a column added to an existing project is put after the column before it in the outline", async () => {
+  const asana = fakeAsana({ projects: [{ gid: "810", name: "Board", team: "500", owner: OWNER }] });
+  try {
+    asana.state.sections.push({ gid: "a1", name: "1 A", project: "810" }, { gid: "a3", name: "3 C", project: "810" });
+    await buildAsanaProject(config, { projectGid: "810", sections: [{ name: "1 A" }, { name: "2 B" }, { name: "3 C" }] });
+    assert.deepEqual(asana.state.sections.filter((x) => x.project === "810").map((x) => x.name), ["1 A", "2 B", "3 C"]);
   } finally {
     asana.restore();
   }

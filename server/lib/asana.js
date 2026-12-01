@@ -566,16 +566,12 @@ async function updateAsanaTask(config, { taskGid, name, notes, dueOn, startAt, d
   if (!Object.keys(data).length) throw refuse("Nothing to change.");
 
   const [task, profile] = await Promise.all([
-    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,assignee.gid,parent.gid" }),
+    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,assignee.gid,parent.gid,projects.gid" }),
     getAsanaConnectionProfile(config)
   ]);
-  let ownerGid = String(task?.assignee?.gid || "");
-  // An unassigned subtask belongs to whoever owns its parent - the subtasks createAsanaSubtask makes are unassigned.
-  // A subtask assigned to someone else is still theirs, and refused.
-  if (!ownerGid && task?.parent?.gid) {
-    const parent = await asanaGet(config, `/tasks/${String(task.parent.gid)}`, { opt_fields: "gid,assignee.gid" });
-    ownerGid = String(parent?.assignee?.gid || "");
-  }
+  // An unassigned subtask belongs to whoever owns its parent (createAsanaSubtask makes them unassigned); an unassigned
+  // card in a project the owner owns is the owner's (asanaTaskOwnerGid). Anyone else's task is refused.
+  const ownerGid = await asanaTaskOwnerGid(config, task, String(profile.gid || ""));
   if (!ownerGid || !profile.gid || ownerGid !== profile.gid) {
     throw refuse("Only your own Asana to-dos can be changed here.", 403);
   }
@@ -1327,6 +1323,16 @@ async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs 
     }
     sectionGids.push(String(match.gid));
   }
+  // A column created by this call on a project that already had columns lands last in Asana; put it after the column
+  // before it in the outline (1/12: a column added to the retention board on a second call). Existing columns keep
+  // their order.
+  if (!createdProject && existingSections.length) {
+    for (const [index, section] of outline.sections.entries()) {
+      if (!createdSections.includes(section.name)) continue;
+      const anchor = index > 0 ? { after_section: sectionGids[index - 1] } : { before_section: String(existingSections[0].gid) };
+      await asanaSend(config, "POST", `/projects/${projectGid}/sections/insert`, { section: sectionGids[index], ...anchor });
+    }
+  }
 
   const existingTasks = await collectAsanaPages(config, `/projects/${projectGid}/tasks`, { opt_fields: "gid,name,memberships.project.gid,memberships.section.gid" });
   const sectionOf = (task) => String((task?.memberships || []).find((item) => String(item?.project?.gid || "") === projectGid)?.section?.gid || "");
@@ -1411,11 +1417,19 @@ async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs 
 }
 
 // The owner of a task as this module counts it: its assignee, or for an unassigned subtask the parent's assignee.
-async function asanaTaskOwnerGid(config, task) {
+async function asanaTaskOwnerGid(config, task, ownerGid = "") {
   let owner = String(task?.assignee?.gid || "");
   if (!owner && task?.parent?.gid) {
     const parent = await asanaGet(config, `/tasks/${String(task.parent.gid)}`, { opt_fields: "gid,assignee.gid" });
     owner = String(parent?.assignee?.gid || "");
+  }
+  // An unassigned card with no parent belongs to the owner of a project it sits in, if that is the token owner
+  // (the cards asana_project_build makes in the owner's own board). Never a colleague's project.
+  if (!owner && !task?.parent?.gid && ownerGid) {
+    for (const p of task?.projects || []) {
+      const project = await asanaGet(config, `/projects/${String(p.gid)}`, { opt_fields: "gid,owner.gid" });
+      if (String(project?.owner?.gid || "") === ownerGid) { owner = ownerGid; break; }
+    }
   }
   return owner;
 }
@@ -1432,11 +1446,11 @@ async function moveAsanaTaskToProject(config, { taskGid, projectGid, section, na
   if (name !== undefined && (!String(name).trim() || String(name).trim().length > MAX_TASK_NAME_CHARS)) throw refuse(`A task name needs between 1 and ${MAX_TASK_NAME_CHARS} characters.`);
   if (completed !== undefined && typeof completed !== "boolean") throw refuse("completed must be true or false.");
   const [task, project, profile] = await Promise.all([
-    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,name,assignee.gid,parent.gid" }),
+    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,name,assignee.gid,parent.gid,projects.gid" }),
     asanaGet(config, `/projects/${pgid}`, { opt_fields: "gid,name,owner.gid" }),
     getAsanaConnectionProfile(config)
   ]);
-  if (!profile.gid || (await asanaTaskOwnerGid(config, task)) !== profile.gid) throw refuse("Only your own Asana to-dos (or their subtasks) can be moved.", 403);
+  if (!profile.gid || (await asanaTaskOwnerGid(config, task, String(profile.gid))) !== profile.gid) throw refuse("Only your own Asana to-dos (or their subtasks) can be moved.", 403);
   if (String(project?.owner?.gid || "") !== profile.gid) throw refuse("Tasks can only be moved into a project you own.", 403);
   const sections = await collectAsanaPages(config, `/projects/${pgid}/sections`, { opt_fields: "gid,name" }, 2);
   const target = sections.find((item) => String(item?.name || "").trim().toLowerCase() === sectionName.toLowerCase());
