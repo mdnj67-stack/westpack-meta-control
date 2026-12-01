@@ -1639,6 +1639,11 @@ workspace westpack.com):
   project and columns and failed at the cards; the repeat call finished it and removed the empty "Untitled section"
   Asana puts in a new project. First use: "E-mail automation: Klaviyo, HubSpot og permissions" (1220950619656786,
   Marketing, Martin mpe@ as member). `tests/asana-project-build.test.js`.
+  `privacy: "private"` makes a new project visible only to the owner and its members. `POST ?action=asana_task_move`
+  with `{ taskGid, projectGid, section, name?, completed? }` (1/12) moves one of the owner's own tasks, or an unassigned
+  subtask of one, into a column of a project the owner owns, keeping its history (detached from its parent first);
+  `GET ?action=asana_project_read&projectGid=` reads such a project back column by column with every card's notes.
+  First use: the retention research database. `tests/asana-project-move.test.js`.
   **To add cards to an existing board, send `projectGid`** (the owner's own project; name and team are then not
   needed). Matching by name breaks once someone renames or moves the board: on 1/12 a card sent under the board's old
   name built a second, empty project in Marketing beside the renamed one.

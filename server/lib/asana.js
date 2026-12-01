@@ -1210,7 +1210,7 @@ function toAsanaHtmlWithMentions(text, allowedGids) {
   });
 }
 
-function normalizeProjectOutline({ name, notes, team, members = [], view = "board", color = "", sections = [], projectGid } = {}) {
+function normalizeProjectOutline({ name, notes, team, members = [], view = "board", color = "", sections = [], projectGid, privacy = "" } = {}) {
   const refuse = (message) => { const error = new Error(message); error.statusCode = 400; throw error; };
   const projectName = String(name || "").trim();
   const projectNotes = String(notes || "").trim();
@@ -1249,7 +1249,9 @@ function normalizeProjectOutline({ name, notes, team, members = [], view = "boar
     return { name: sectionName, tasks };
   });
   if (taskCount > MAX_PROJECT_TASKS) refuse(`A project can be built with at most ${MAX_PROJECT_TASKS} cards at a time.`);
-  return { name: projectName, notes: projectNotes, team: teamRef, members: memberGids, view: projectView, color: projectColor, sections: outline, projectGid: existingGid };
+  const projectPrivacy = String(privacy || "").trim().toLowerCase();
+  if (projectPrivacy && projectPrivacy !== "private") refuse('privacy must be "private" or left out (the team default).');
+  return { name: projectName, notes: projectNotes, team: teamRef, members: memberGids, view: projectView, color: projectColor, sections: outline, projectGid: existingGid, privacy: projectPrivacy };
 }
 
 async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs = PROJECT_BUILD_BUDGET_MS } = {}) {
@@ -1298,6 +1300,8 @@ async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs 
   if (!project) {
     const data = { name: outline.name, workspace: workspaceGid, team: String(team.gid), default_view: outline.view, html_notes: projectHtml };
     if (outline.color) data.color = outline.color;
+    // "private": only the owner and the members named here can see it (1/12, the user's research database).
+    if (outline.privacy === "private") data.privacy_setting = "private";
     project = await asanaSend(config, "POST", "/projects", data, "opt_fields=gid,name,permalink_url");
   }
   const projectGid = String(project?.gid || "");
@@ -1406,9 +1410,70 @@ async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs 
   };
 }
 
+// The owner of a task as this module counts it: its assignee, or for an unassigned subtask the parent's assignee.
+async function asanaTaskOwnerGid(config, task) {
+  let owner = String(task?.assignee?.gid || "");
+  if (!owner && task?.parent?.gid) {
+    const parent = await asanaGet(config, `/tasks/${String(task.parent.gid)}`, { opt_fields: "gid,assignee.gid" });
+    owner = String(parent?.assignee?.gid || "");
+  }
+  return owner;
+}
+
+// Move one of the token owner's own tasks (or an unassigned subtask of one) into a column of a project the owner owns,
+// keeping its history and comments (1/12, the user: "Fundene skal flyttes helt over" from the HERO task's subtasks to the
+// retention project). A subtask is detached from its parent first. Optionally renamed, and `completed: false` reopens it.
+// The column must exist (build it with buildAsanaProject). Nothing is deleted.
+async function moveAsanaTaskToProject(config, { taskGid, projectGid, section, name, completed } = {}) {
+  const refuse = (message, statusCode = 400) => { const error = new Error(message); error.statusCode = statusCode; return error; };
+  const gid = String(taskGid || "").trim(), pgid = String(projectGid || "").trim(), sectionName = String(section || "").trim();
+  if (!/^\d+$/.test(gid) || !/^\d+$/.test(pgid)) throw refuse("taskGid and projectGid must be Asana GIDs.");
+  if (!sectionName) throw refuse("Name the column (section) to move the task into.");
+  if (name !== undefined && (!String(name).trim() || String(name).trim().length > MAX_TASK_NAME_CHARS)) throw refuse(`A task name needs between 1 and ${MAX_TASK_NAME_CHARS} characters.`);
+  if (completed !== undefined && typeof completed !== "boolean") throw refuse("completed must be true or false.");
+  const [task, project, profile] = await Promise.all([
+    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,name,assignee.gid,parent.gid" }),
+    asanaGet(config, `/projects/${pgid}`, { opt_fields: "gid,name,owner.gid" }),
+    getAsanaConnectionProfile(config)
+  ]);
+  if (!profile.gid || (await asanaTaskOwnerGid(config, task)) !== profile.gid) throw refuse("Only your own Asana to-dos (or their subtasks) can be moved.", 403);
+  if (String(project?.owner?.gid || "") !== profile.gid) throw refuse("Tasks can only be moved into a project you own.", 403);
+  const sections = await collectAsanaPages(config, `/projects/${pgid}/sections`, { opt_fields: "gid,name" }, 2);
+  const target = sections.find((item) => String(item?.name || "").trim().toLowerCase() === sectionName.toLowerCase());
+  if (!target) throw refuse(`The project has no column named "${sectionName}".`, 404);
+  if (task?.parent?.gid) await asanaSend(config, "POST", `/tasks/${gid}/setParent`, { parent: null });
+  await asanaSend(config, "POST", `/tasks/${gid}/addProject`, { project: pgid, section: String(target.gid) });
+  const data = {};
+  if (name !== undefined) data.name = String(name).trim();
+  if (completed !== undefined) data.completed = completed;
+  if (Object.keys(data).length) await asanaSend(config, "PUT", `/tasks/${gid}`, data);
+  return { gid, name: data.name || String(task?.name || ""), projectGid: pgid, section: String(target.name || sectionName), detached: Boolean(task?.parent?.gid) };
+}
+
+// Read a whole project the token owner owns: its columns in order and every task in them with notes (1/12, so a later
+// Claude session can read the retention database in one call). Another owner's project is refused.
+async function readAsanaProject(config, projectGid) {
+  const pgid = String(projectGid || "").trim();
+  if (!/^\d+$/.test(pgid)) { const e = new Error("projectGid must be an Asana project GID."); e.statusCode = 400; throw e; }
+  const [project, profile] = await Promise.all([
+    asanaGet(config, `/projects/${pgid}`, { opt_fields: "gid,name,notes,owner.gid,permalink_url,privacy_setting" }),
+    getAsanaConnectionProfile(config)
+  ]);
+  if (!profile.gid || String(project?.owner?.gid || "") !== profile.gid) { const e = new Error("Only projects you own can be read here."); e.statusCode = 403; throw e; }
+  const sections = await collectAsanaPages(config, `/projects/${pgid}/sections`, { opt_fields: "gid,name" }, 2);
+  const out = [];
+  for (const section of sections) {
+    const tasks = await collectAsanaPages(config, `/sections/${section.gid}/tasks`, { opt_fields: "gid,name,notes,completed,modified_at,permalink_url" }, 10);
+    out.push({ gid: String(section.gid), name: String(section.name || ""), tasks: tasks.map((t) => ({ gid: String(t.gid), name: String(t.name || ""), notes: String(t.notes || ""), completed: Boolean(t.completed), modifiedAt: String(t.modified_at || ""), url: String(t.permalink_url || "") })) });
+  }
+  return { project: { gid: pgid, name: String(project?.name || ""), notes: String(project?.notes || ""), url: String(project?.permalink_url || ""), privacy: String(project?.privacy_setting || "") }, sections: out };
+}
+
 module.exports = {
   addAsanaTaskComment,
   buildAsanaProject,
+  moveAsanaTaskToProject,
+  readAsanaProject,
   normalizeProjectOutline,
   readMyTasks,
   normalizeMyTask,

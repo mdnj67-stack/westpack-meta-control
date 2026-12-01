@@ -15,6 +15,8 @@ const {
   getAsanaTaskComments,
   getAsanaTaskTemplates,
   getAsanaWorkspaceProjects,
+  moveAsanaTaskToProject,
+  readAsanaProject,
   resolveAsanaProjectGid,
   sortAsanaSectionByDueDate,
   updateAsanaTask
@@ -264,6 +266,11 @@ module.exports = async (req, res) => {
         });
         return;
       }
+      // A whole project the token owner owns, column by column with every card's notes - see readAsanaProject.
+      if (action === "asana_project_read") {
+        sendJson(res, 200, { ok: true, readOnly: true, ...(await readAsanaProject(config, req.query?.projectGid)) });
+        return;
+      }
       if (action === "asana_task_templates") {
         const templates = await getAsanaTaskTemplates(config, req.query?.kind || "campaign");
         sendJson(res, 200, { ok: true, readOnly: true, kind: String(req.query?.kind || "campaign"), templates });
@@ -451,6 +458,22 @@ module.exports = async (req, res) => {
       sendJson(res, 200, { ok: true, ...(await buildAsanaProject(config, input || {})) });
     } catch (error) {
       sendJson(res, Number(error?.statusCode) || 502, { ok: false, error: error?.message || "Could not build the Asana project." });
+    }
+    return;
+  }
+
+  // Move one of the owner's own tasks (or an unassigned subtask of one) into a column of a project the owner owns, with
+  // its history - see moveAsanaTaskToProject.
+  if (requestedAction === "asana_task_move") {
+    if (!config.asanaAccessToken) {
+      sendJson(res, 503, { ok: false, error: "ASANA_ACCESS_TOKEN is not configured." });
+      return;
+    }
+    try {
+      const input = await readJsonBody(req);
+      sendJson(res, 200, { ok: true, task: await moveAsanaTaskToProject(config, input || {}) });
+    } catch (error) {
+      sendJson(res, Number(error?.statusCode) || 502, { ok: false, error: error?.message || "Could not move the task." });
     }
     return;
   }

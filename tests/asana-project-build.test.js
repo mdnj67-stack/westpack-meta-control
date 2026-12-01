@@ -49,7 +49,7 @@ function fakeAsana({ projects = [], failFirstTask = false } = {}) {
       })));
     }
     if (method === "POST" && route === "/projects") {
-      const project = { gid: gid(), name: body.name, team: body.team, owner: OWNER, view: body.default_view, notes: body.html_notes, color: body.color };
+      const project = { gid: gid(), name: body.name, team: body.team, owner: OWNER, view: body.default_view, notes: body.html_notes, color: body.color, privacy: body.privacy_setting };
       state.projects.push(project);
       state.sections.push({ gid: gid(), name: "Untitled section", project: project.gid });
       return ok({ gid: project.gid, name: project.name, permalink_url: `https://app.asana.com/0/${project.gid}` });
@@ -278,6 +278,16 @@ test("a project named by its GID that someone else owns is refused, with nothing
     await assert.rejects(buildAsanaProject(config, { projectGid: "801", sections: [{ name: "X", tasks: [{ name: "Y" }] }] }), (error) => error.statusCode === 403);
     assert.equal(asana.state.writes.length, 0);
     assert.throws(() => normalizeProjectOutline({ projectGid: "abc", sections: [{ name: "X" }] }), (error) => error.statusCode === 400);
+  } finally {
+    asana.restore();
+  }
+});
+
+test("privacy: private creates the project as private to the owner", async () => {
+  const asana = fakeAsana();
+  try {
+    await buildAsanaProject(config, { ...OUTLINE, privacy: "private" });
+    assert.equal(asana.state.projects[0].privacy, "private");
   } finally {
     asana.restore();
   }
