@@ -7,7 +7,13 @@
 //   - a new task whose name starts with "Agent:" is a job in itself;
 //   - a line in the description that starts with "Agent:" starts one when it is written or changed, and is a standing
 //     instruction whenever an agent works the task;
-//   - while a run waits on the user, their next comment on the task is the answer.
+//   - while a run waits on the user, their next comment on the task is the answer;
+//   - "send" / "send ikke" (or "send 2", "send alle", "send: <own text>") decides the comments an agent proposed for
+//     colleagues' tasks and put on this task for approval (comment-approval.js);
+//   - "tag over" opens the agent's conversation in Claude Code in VS Code on the user's PC (the runner opens it), and
+//     the agent lets go of the task.
+// So nothing needs biblen (the user, 1/12: "jeg vil gerne at vi nærmest udelader at skulle bruge biblen ... jeg gider
+// ikke derind hver gang"); the Kontrolrum stays as an overview.
 // The agent's own comments always start with "🤖", so it never reads itself as the user. Asana says who wrote a comment,
 // so only the token owner's own words count - a colleague cannot start an agent on the user's PC this way.
 //
@@ -24,6 +30,41 @@ function instructionOf(text) {
   const match = TRIGGER.exec(String(text || ""));
   return match ? match[1].trim().slice(0, 4000) : "";
 }
+
+// A short reply that decides proposed comments: { status: "sent" | "dropped", which, text }. which is "all", "one" (only
+// when exactly one is waiting), [numbers] as the announcement numbered them, or "" (bare "send": fine for one, ambiguous
+// for several). Anything longer is not a decision and goes to the agent as before.
+function decisionOf(text) {
+  const clean = String(text || "").trim().replace(/^["“«']+/, "").replace(/["”»'.!]+$/, "").trim();
+  const own = /^send\s*:\s*([\s\S]+)$/i.exec(clean);
+  if (own) return { status: "sent", which: "one", text: own[1].trim().slice(0, 4000) };
+  const lower = clean.toLowerCase().replace(/\s+/g, " ");
+  const which = (value) => {
+    if (!value) return "";
+    if (value === "den") return "one";
+    if (value === "dem" || value === "alle") return "all";
+    const numbers = [...value.matchAll(/\d+/g)].map((match) => Number(match[0])).filter((number) => number > 0);
+    return numbers.length ? numbers : null;
+  };
+  const target = "(den|dem|alle|\\d+(?:\\s*(?:,|og)\\s*\\d+)*)";
+  let match = new RegExp(`^(?:send ikke|drop|slet)(?: ${target})?$`).exec(lower);
+  if (match) return which(match[1]) === null ? null : { status: "dropped", which: which(match[1]) || "all" };
+  match = new RegExp(`^(?:send|godkend|ok send)(?: ${target})?$`).exec(lower);
+  if (match) return which(match[1]) === null ? null : { status: "sent", which: which(match[1]) };
+  return null;
+}
+
+// The proposals a decision picks, from the ids waiting on the task in the order the announcement numbered them. An
+// ambiguous decision picks none, and the user is asked which.
+function pickProposals(ids = [], which) {
+  if (which === "all") return ids.slice();
+  if (which === "one" || which === "") return ids.length === 1 ? ids.slice() : [];
+  if (Array.isArray(which)) return [...new Set(which)].map((number) => ids[number - 1]).filter(Boolean);
+  return [];
+}
+
+const TAKE_OVER = /^(?:jeg )?(?:tag(?:er)? (?:den |opgaven )?over|åbn (?:den |samtalen )?(?:i )?(?:en )?(?:chat|vs ?code|samtalen))$/i;
+const isTakeOver = (text) => TAKE_OVER.test(String(text || "").trim().replace(/[.!]+$/, "").trim());
 
 function notesInstructions(notes) {
   return String(notes || "").split(/\r?\n/).map((line) => instructionOf(line)).filter(Boolean);
@@ -43,7 +84,9 @@ function scanWindow(state, now = new Date()) {
 
 // tasks: [{ gid, name, notes, url, createdAt, assigneeGid, stories: [{ gid, subtype, text, createdAt, authorGid }] }]
 // activeRuns: { taskGid: { id, status, questionAt } } for runs that are queued, running or waiting.
-function planInbox({ tasks = [], activeRuns = {}, state = {}, meGid, since }) {
+// pending: { taskGid: [proposal ids] } proposed comments put on that task for approval, oldest first.
+// lastRuns: { taskGid: run id } the task's latest run that has a conversation to take over.
+function planInbox({ tasks = [], activeRuns = {}, pending = {}, lastRuns = {}, state = {}, meGid, since }) {
   const seen = new Set(state.seen || []);
   const notes = { ...(state.notes || {}) };
   const actions = [];
@@ -61,6 +104,16 @@ function planInbox({ tasks = [], activeRuns = {}, state = {}, meGid, since }) {
     let started = false;
     for (const story of mine) {
       seen.add(story.gid);
+      const waitingIds = pending[task.gid] || [];
+      const decision = waitingIds.length ? decisionOf(story.text) : null;
+      if (decision) {
+        actions.push({ type: "decide", taskGid: task.gid, status: decision.status, ids: pickProposals(waitingIds, decision.which), text: decision.text || "", storyGid: story.gid });
+        continue;
+      }
+      if (lastRuns[task.gid] && isTakeOver(story.text)) {
+        actions.push({ type: "takeover", taskGid: task.gid, runId: lastRuns[task.gid], storyGid: story.gid });
+        continue;
+      }
       if (run?.status === "waiting" && String(story.createdAt) >= String(run.questionAt || "")) {
         actions.push({ type: "answer", runId: run.id, taskGid: task.gid, text: instructionOf(story.text) || String(story.text).trim(), storyGid: story.gid });
         continue;
@@ -90,4 +143,4 @@ function planInbox({ tasks = [], activeRuns = {}, state = {}, meGid, since }) {
   return { actions, state: { ...state, seen: [...seen].slice(-MAX_SEEN), notes } };
 }
 
-module.exports = { BOT_PREFIX, TRIGGER, instructionOf, notesHash, notesInstructions, planInbox, scanWindow };
+module.exports = { BOT_PREFIX, TRIGGER, decisionOf, instructionOf, isTakeOver, notesHash, notesInstructions, pickProposals, planInbox, scanWindow };

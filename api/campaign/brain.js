@@ -327,13 +327,17 @@ module.exports = async (req, res) => {
     try {
       input = await readJsonBody(req);
       const approved = !agentRun && input?.approvedByUser === true;
-      sendJson(res, 200, { ok: true, comment: await addAsanaTaskComment(config, input?.taskGid, input?.text, { approved }) });
+      // An agent's comment on the user's own task starts with 🤖 like all its others, so the Asana inbox never reads it as
+      // the user - an agent writing "send" there must not approve its own proposal.
+      const raw = String(input?.text || "").trim();
+      const text = agentRun && raw && !raw.startsWith("🤖") ? `🤖 ${raw}` : raw;
+      sendJson(res, 200, { ok: true, comment: await addAsanaTaskComment(config, input?.taskGid, text, { approved }) });
     } catch (error) {
       if (error?.code === "needs_approval" && agentRun) {
         try {
           const run = agentRun === "agent" ? null : await historicalStore.readAgentDoc(`agents/runs/${agentRun}.json`).catch(() => null);
           const stored = await commentApproval.readProposals(historicalStore);
-          const out = commentApproval.addProposal(stored, { task: error.task, text: input?.text, runId: agentRun === "agent" ? "" : agentRun, runTitle: run?.title || "" });
+          const out = commentApproval.addProposal(stored, { task: error.task, text: input?.text, runId: agentRun === "agent" ? "" : agentRun, runTitle: run?.title || "", homeTaskGid: run?.taskGid || "" });
           if (out.error) throw Object.assign(new Error(out.error), { statusCode: 400 });
           await commentApproval.writeProposals(historicalStore, out.doc);
           sendJson(res, 202, { ok: true, posted: false, pending: true, proposal: out.proposal, message: commentApproval.proposedMessage(out.proposal) });

@@ -6,8 +6,11 @@
 // - A task assigned to anyone but the Asana token's owner, or to no one (a shared project card), is someone else's.
 //   addAsanaTaskComment refuses it unless the call says the user approved this exact text.
 // - A request from an agent run carries the x-westpack-agent-run header (scripts/biblen.js adds it when the runner set
-//   WESTPACK_AGENT_RUN). Its own word that the user approved does not count: the comment is kept here as a proposal,
-//   and the user sends or drops it in the Kontrolrum. The agent's hand-back on the user's own task says one is waiting.
+//   WESTPACK_AGENT_RUN). Its own word that the user approved does not count: the comment is kept here as a proposal.
+// - The proposal goes on the user's own task the run works on (its "home"), in full, with the hand-back or question, or
+//   in a comment of its own when the run ends - and the user answers there: "send", "send ikke", "send 2", "send alle",
+//   "send: <their own text>" (agent-inbox.js reads it). No need to open biblen (the user, 1/12: "jeg gider ikke derind
+//   hver gang"); the Kontrolrum shows the same proposals, for runs without a task too.
 // - Approving is refused to a request from an agent run, so an agent cannot approve its own proposal.
 //
 // Pure functions plus two small store helpers; Blob document agents/comment-proposals.json.
@@ -44,13 +47,16 @@ function trim(list) {
 }
 
 // One pending proposal per run and task: a revised text replaces the one before rather than queueing two.
-function addProposal(doc, { task = {}, text = "", runId = "", runTitle = "" } = {}, { now = new Date(), id = crypto.randomUUID() } = {}) {
+// The key is the home task and the colleague's task when there is a home (a run started again after "skriv den kortere"
+// replaces its predecessor's proposal), else the run and the colleague's task.
+function addProposal(doc, { task = {}, text = "", runId = "", runTitle = "", homeTaskGid = "" } = {}, { now = new Date(), id = crypto.randomUUID() } = {}) {
   const body = clip(text, MAX_TEXT);
   const taskGid = clip(task.gid, 30);
   if (!/^\d+$/.test(taskGid) || !body) return { error: "A proposal needs a task and a text." };
   const list = listOf(doc);
   const at = now.toISOString();
-  const existing = list.find((item) => item.status === "pending" && item.runId === runId && item.taskGid === taskGid);
+  const home = /^\d+$/.test(String(homeTaskGid || "")) ? String(homeTaskGid) : "";
+  const existing = list.find((item) => item.status === "pending" && item.taskGid === taskGid && (home ? item.homeTaskGid === home : item.runId === runId));
   const proposal = {
     id: existing?.id || id,
     status: "pending",
@@ -61,6 +67,7 @@ function addProposal(doc, { task = {}, text = "", runId = "", runTitle = "" } = 
     text: body,
     runId: clip(runId, 40),
     runTitle: clip(runTitle, 200),
+    homeTaskGid: home,
     createdAt: existing?.createdAt || at,
     updatedAt: at
   };
@@ -96,17 +103,47 @@ function pendingForRun(doc, runId) {
   return runId ? listOf(doc).filter((item) => item.status === "pending" && item.runId === runId) : [];
 }
 
-// The line an agent's hand-back on the user's own task ends with, when it left proposals for the user.
-function handBackLine(pending = []) {
+// Waiting on one of the user's tasks, oldest first - the order the announcement numbers them, and "send 2" reads.
+function pendingForHome(doc, homeTaskGid) {
+  if (!homeTaskGid) return [];
+  return listOf(doc)
+    .filter((item) => item.status === "pending" && item.homeTaskGid === String(homeTaskGid))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+function pendingByHome(doc) {
+  const map = {};
+  for (const item of listOf(doc).filter((entry) => entry.status === "pending" && entry.homeTaskGid)) (map[item.homeTaskGid] ||= []).push(item);
+  for (const key of Object.keys(map)) map[key] = map[key].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map((item) => item.id);
+  return map;
+}
+
+function markAnnounced(doc, ids = [], { now = new Date() } = {}) {
+  const wanted = new Set(ids);
+  return { ...doc, proposals: listOf(doc).map((item) => (wanted.has(item.id) && !item.announcedAt ? { ...item, announcedAt: now.toISOString() } : item)) };
+}
+
+// What goes on the user's own task: every comment waiting there in full, and how to answer in Asana.
+function announcement(pending = []) {
   if (!pending.length) return "";
-  const names = [...new Set(pending.map((item) => item.assigneeName).filter(Boolean))];
-  const what = pending.length === 1 ? "1 kommentar" : `${pending.length} kommentarer`;
-  return `💬 ${what}${names.length ? ` til ${names.join(" og ")}` : ""} venter på din godkendelse, før noget sendes: ${APPROVAL_URL}`;
+  const where = (item) => `${item.assigneeName || "en kollega"} på «${item.taskName || "opgaven"}»${item.taskUrl ? ` (${item.taskUrl})` : ""}`;
+  if (pending.length === 1) {
+    return [
+      `💬 Agenten vil gerne skrive til ${where(pending[0])}:`,
+      `«${pending[0].text}»`,
+      `Intet er sendt. Svar "send" her, så sendes den, som den står - eller "send ikke". Vil du rette den, så svar "send: " med din egen tekst.`
+    ].join("\n\n");
+  }
+  return [
+    `💬 Agenten vil gerne skrive ${pending.length} kommentarer. Intet er sendt:`,
+    ...pending.map((item, index) => `${index + 1}. Til ${where(item)}:\n«${item.text}»`),
+    `Svar "send alle", "send 1" (eller fx "send 1 og 2") - eller "send ikke".`
+  ].join("\n\n");
 }
 
 // What the agent is told instead of a posted comment.
 function proposedMessage(proposal) {
-  return `Not posted: «${proposal.taskName}» is ${proposal.assigneeName ? `${proposal.assigneeName}'s` : "not the user's"} task, and the user approves every comment on someone else's task first. It is saved for their approval in biblen's Kontrolrum (${APPROVAL_URL}), and your hand-back on the user's task will say so. Do not post it any other way, and do not ask the colleague in any other channel.`;
+  return `Not posted: «${proposal.taskName}» is ${proposal.assigneeName ? `${proposal.assigneeName}'s` : "not the user's"} task, and the user approves every comment on someone else's task first. ${proposal.homeTaskGid ? "It goes on the user's own task with your hand-back, in full, and they answer \"send\" or \"send ikke\" there." : `It waits for their approval in biblen's Kontrolrum (${APPROVAL_URL}).`} Do not repeat it in your hand-back, do not post it any other way, and do not contact the colleague in any other channel.`;
 }
 
 async function readProposals(store) {
@@ -125,8 +162,11 @@ module.exports = {
   agentRunOf,
   decideProposal,
   describeProposals,
+  announcement,
   findPending,
-  handBackLine,
+  markAnnounced,
+  pendingByHome,
+  pendingForHome,
   pendingForRun,
   proposedMessage,
   readProposals,

@@ -263,7 +263,10 @@ function conversationId(run) {
 
 const chatLink = (run) => `vscode://anthropic.claude-code/open?session=${conversationId(run)}`;
 const takeOverUrl = (id) => `${BIBLEN_URL}/#tag-over/${id}`;
-const takeOverLine = (id) => `Tag over i en chat: ${takeOverUrl(id)}`;
+// The line the agent's comments end with. Since 1/12 ("jeg gider ikke derind hver gang") it is answered in Asana: "tag
+// over" makes the runner open the conversation in VS Code on the PC (requestOpenChat), no biblen needed. The id is kept
+// as a parameter for the Kontrolrum, which still links #tag-over/<id>.
+const takeOverLine = () => `Vil du selv tage over? Svar "tag over" her, så åbner samtalen i Claude Code i VS Code på din PC.`;
 
 function takeOverRun(run, { now = new Date() } = {}) {
   if (!run) return run;
@@ -274,6 +277,21 @@ function takeOverRun(run, { now = new Date() } = {}) {
   if (run.status === "review") return touch({ ...taken, status: "done", seenAt: at }, now);
   return touch(taken, now);
 }
+
+// "tag over" in Asana: the same take-over, and the runner on the PC that ran it opens the conversation in VS Code once
+// the run is no longer running (runner_poll -> open, runner_opened).
+function requestOpenChat(run, { now = new Date() } = {}) {
+  if (!run) return run;
+  const taken = takeOverRun(run, { now });
+  return touch({ ...taken, openChat: { requestedAt: now.toISOString(), openedAt: "" } }, now);
+}
+
+function chatOpened(run, { now = new Date(), missing = false } = {}) {
+  if (!run?.openChat?.requestedAt) return run;
+  return touch({ ...run, openChat: { ...run.openChat, openedAt: now.toISOString(), missing: Boolean(missing) } }, now);
+}
+
+const wantsChatOpened = (run) => Boolean(run?.openChat?.requestedAt && !run.openChat.openedAt);
 
 // The runner was stopped while Claude worked on a run (a restart, a log-off, a crash), so the run still reads "running"
 // with nobody on it. On its next start the runner puts its own such runs back in the queue - resumed in the same
@@ -297,7 +315,7 @@ function recoverRun(run, { host = "", resumable = false, sig = "" } = {}, { now 
 // på en specifik opgave"), so it carries when the run started and ended, not only its status.
 function indexEntry(run) {
   const ended = ["review", "done", "failed", "cancelled"].includes(run.status) ? run.endedAt || run.updatedAt : "";
-  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, taskUrl: run.taskUrl || "", status: run.status, createdAt: run.createdAt, startedAt: run.startedAt || "", endedAt: ended, updatedAt: run.updatedAt, turns: run.turns || 0, conversation: conversationId(run), takenOverAt: run.takenOverAt || "" };
+  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, taskUrl: run.taskUrl || "", status: run.status, createdAt: run.createdAt, startedAt: run.startedAt || "", endedAt: ended, updatedAt: run.updatedAt, turns: run.turns || 0, conversation: conversationId(run), takenOverAt: run.takenOverAt || "", openChat: wantsChatOpened(run) ? "requested" : "" };
 }
 
 function upsertIndex(index, run) {
@@ -337,7 +355,7 @@ const RUNNER_RULES = [
   "To call biblen's API use node scripts/biblen.js GET|POST \"api/...\" [json] - it logs in for you. Never print or look for passwords, tokens or keys.",
   `If you need the user's decision, a choice that is theirs (which subject line, which image, send or not), or information you cannot find: stop and end your reply with ${QUESTION_OPEN}{"text": "the question, in Danish", "options": ["option 1", "option 2"]}${QUESTION_CLOSE}. You will be resumed with their answer. Do not ask in any other way, and do not guess on their behalf.`,
   "Never send or schedule an email or a campaign, never switch an ad on, and never change the webshop. Commit only with explicit paths (other sessions share this working tree); push only when the task is a code change the user has asked for.",
-  "Never write on a colleague's Asana task or reach a colleague in any other way (comment, attachment, content request, a card or project for them, an @-mention) - the user approves that first, every time. If a colleague should be told something, call asana_comment as usual: from this run it is not posted but saved for the user's approval in biblen, and your hand-back says so. Address your hand-back to the user, never to the colleague.",
+  "Never write on a colleague's Asana task or reach a colleague in any other way (comment, attachment, content request, a card or project for them, an @-mention) - the user approves that first, every time. If a colleague should be told something, call asana_comment as usual: from this run it is not posted but put on the user's own task in full with your hand-back, and the user answers \"send\" or \"send ikke\" there. Do not repeat the proposed text in your hand-back. Address your hand-back to the user, never to the colleague.",
   "Finish with a short Danish summary for the user: what you did, where it is (links, Klaviyo draft names, file paths), and what they must check or decide."
 ].join("\n");
 
@@ -436,6 +454,9 @@ module.exports = {
   conversationId,
   takeOverLine,
   takeOverRun,
+  requestOpenChat,
+  chatOpened,
+  wantsChatOpened,
   takeOverUrl,
   runPath,
   runnerState,

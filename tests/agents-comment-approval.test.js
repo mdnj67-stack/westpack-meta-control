@@ -7,6 +7,7 @@ const path = require("path");
 
 const approval = require("../server/agents/comment-approval");
 const runs = require("../server/agents/agent-runs");
+const inbox = require("../server/agents/agent-inbox");
 
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const RUN = "706921e8-27d3-465d-a3c1-2fc42782e9b1";
@@ -55,12 +56,82 @@ test("every pending proposal is kept however many decided ones pile up", () => {
   assert.ok(doc.proposals.length <= 61);
 });
 
-test("the hand-back names who the waiting comments are for and links to the approval", () => {
-  const { doc } = approval.addProposal({}, { task, text: "Forslag", runId: RUN }, { now, id: "p1" });
-  const line = approval.handBackLine(approval.pendingForRun(doc, RUN));
-  assert.match(line, /1 kommentar til Rikke Designer venter på din godkendelse/);
-  assert.ok(line.endsWith(approval.APPROVAL_URL));
-  assert.equal(approval.handBackLine(approval.pendingForRun(doc, "other-run")), "");
+test("the comment goes in full on the user's own task, with how to answer there - no biblen link", () => {
+  const { doc } = approval.addProposal({}, { task, text: "Hej Rikke!\nTo ting.", runId: RUN, homeTaskGid: "99" }, { now, id: "p1" });
+  const one = approval.announcement(approval.pendingForHome(doc, "99"));
+  assert.match(one, /^💬 Agenten vil gerne skrive til Rikke Designer på «Smykkepose-video» \(https:\/\/app\.asana\.com/);
+  assert.ok(one.includes("«Hej Rikke!\nTo ting.»"));
+  assert.match(one, /Intet er sendt\. Svar "send" her/);
+  assert.doesNotMatch(one, /vercel\.app/);
+  const two = approval.addProposal(doc, { task: { ...task, gid: "2", assigneeName: "Nicklas" }, text: "Hej Nicklas", runId: RUN, homeTaskGid: "99" }, { now: new Date("2026-12-01T10:01:00Z"), id: "p2" }).doc;
+  const both = approval.announcement(approval.pendingForHome(two, "99"));
+  assert.match(both, /1\. Til Rikke Designer[\s\S]*2\. Til Nicklas/);
+  assert.match(both, /Svar "send alle", "send 1"/);
+  assert.deepEqual(approval.pendingByHome(two), { 99: ["p1", "p2"] });
+  assert.equal(approval.announcement([]), "");
+  const told = approval.markAnnounced(two, ["p1"], { now });
+  assert.ok(told.proposals.find((item) => item.id === "p1").announcedAt);
+  assert.ok(!told.proposals.find((item) => item.id === "p2").announcedAt);
+});
+
+test("a later run on the same task replaces the earlier proposal to the same colleague's task", () => {
+  const first = approval.addProposal({}, { task, text: "Lang version", runId: "run-a", homeTaskGid: "99" }, { now, id: "p1" }).doc;
+  const second = approval.addProposal(first, { task, text: "Kort version", runId: "run-b", homeTaskGid: "99" }, { now, id: "p2" });
+  assert.equal(second.doc.proposals.length, 1);
+  assert.equal(second.proposal.text, "Kort version");
+  assert.equal(second.proposal.runId, "run-b");
+});
+
+test("the user decides in Asana: send, send ikke, a number, all, or their own text", () => {
+  assert.deepEqual(inbox.decisionOf("Send!"), { status: "sent", which: "" });
+  assert.deepEqual(inbox.decisionOf("send ikke"), { status: "dropped", which: "all" });
+  assert.deepEqual(inbox.decisionOf("send 1 og 3"), { status: "sent", which: [1, 3] });
+  assert.deepEqual(inbox.decisionOf("send alle"), { status: "sent", which: "all" });
+  assert.deepEqual(inbox.decisionOf("send: Hej Rikke, kort"), { status: "sent", which: "one", text: "Hej Rikke, kort" });
+  for (const words of ["sender du den?", "send mig tallene", "ja", "nej", "1"]) assert.equal(inbox.decisionOf(words), null, words);
+  assert.deepEqual(inbox.pickProposals(["a"], ""), ["a"]);
+  assert.deepEqual(inbox.pickProposals(["a", "b"], ""), [], "a bare send with two waiting is ambiguous");
+  assert.deepEqual(inbox.pickProposals(["a", "b", "c"], [3, 1, 9]), ["c", "a"]);
+  for (const words of ["tag over", "Tag over.", "jeg tager over", "åbn i vs code"]) assert.ok(inbox.isTakeOver(words), words);
+  assert.ok(!inbox.isTakeOver("tag over budgettet i morgen"));
+});
+
+test("the inbox turns those replies into actions, before an answer or a new run", () => {
+  const me = "5";
+  const story = (gid, text) => ({ gid, subtype: "comment_added", text, createdAt: "2026-12-01T10:00:00Z", authorGid: me });
+  const base = { gid: "99", name: "Smykkepose", assigneeGid: me, tags: ["🤖 Agent færdig – tjek"] };
+  const plan = (text, extra = {}) => inbox.planInbox({ tasks: [{ ...base, stories: [story("s1", text)] }], state: { lastScanAt: "x" }, meGid: me, since: "2026-12-01T09:00:00Z", ...extra }).actions;
+  assert.deepEqual(plan("send", { pending: { 99: ["p1"] } }), [{ type: "decide", taskGid: "99", status: "sent", ids: ["p1"], text: "", storyGid: "s1" }]);
+  assert.equal(plan("send ikke", { pending: { 99: ["p1"] }, activeRuns: { 99: { id: RUN, status: "waiting", questionAt: "2026-12-01T09:30:00Z" } } })[0].type, "decide", "a decision is not taken as the answer to a question");
+  assert.equal(plan("send").length && plan("send")[0].type, "start", "with nothing waiting, it is an instruction as before");
+  assert.deepEqual(plan("tag over", { lastRuns: { 99: RUN } }), [{ type: "takeover", taskGid: "99", runId: RUN, storyGid: "s1" }]);
+  // The agent's own comments start with 🤖 and are never read as the user's.
+  assert.deepEqual(plan("🤖 send", { pending: { 99: ["p1"] } }), []);
+});
+
+test("tag over: the run is let go of and the runner on the PC that ran it opens the conversation", () => {
+  const run = { id: RUN, status: "review", turns: 2, host: "LAPTOP", sessionId: "", taskGid: "99", createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
+  const asked = runs.requestOpenChat(run, { now });
+  assert.equal(asked.status, "done");
+  assert.ok(asked.takenOverAt);
+  assert.ok(runs.wantsChatOpened(asked));
+  assert.equal(runs.upsertIndex(null, asked).runs[0].openChat, "requested");
+  const done = runs.chatOpened(asked, { now });
+  assert.ok(!runs.wantsChatOpened(done));
+  assert.equal(runs.upsertIndex(null, done).runs[0].openChat, "");
+  const route = read("api/agents.js");
+  assert.match(route, /doc\.host === String\(body\.host \|\| ""\)\.slice\(0, 80\)/, "only the PC that holds the conversation opens it");
+  assert.match(route, /entry\.openChat === "requested" && entry\.status !== "running"/, "never while the agent is still working");
+  const runner = read("scripts/agent-runner.js");
+  assert.match(runner, /if \(!\/\^\[0-9a-f-\]\{36\}\$\/i\.test\(conversation\)/, "only a UUID reaches the shell");
+  assert.match(runner, /vscode:\/\/anthropic\.claude-code\/open\?session=\$\{conversation\}/);
+  assert.match(runner, /await openConversations\(answer\.open\);/);
+});
+
+test("an agent's own comment on the user's task is marked 🤖, so it can never approve its own proposal", () => {
+  const source = read("api/campaign/brain.js");
+  assert.match(source, /const text = agentRun && raw && !raw\.startsWith\("🤖"\) \? `🤖 \$\{raw\}` : raw;/);
+  assert.match(source, /homeTaskGid: run\?\.taskGid \|\| ""/);
 });
 
 test("asana_comment: only a person outside an agent run can say the user approved; an agent's comment becomes a proposal", () => {
@@ -81,9 +152,14 @@ test("approving is the user's: refused to an agent run, and it posts the approve
   assert.match(fn, /if \(agentRun\) return \[403/);
   assert.match(fn, /addAsanaTaskComment\(config, pending\.taskGid, text, \{ approved: true \}\)/);
   assert.match(source, /decideComment\(action, body, config, approval\.agentRunOf\(req\)\)/);
-  // The hand-back and the waiting question say a comment is waiting.
-  assert.match(source, /approval\.handBackLine\(approval\.pendingForRun\(await approval\.readProposals\(historicalStore\), working\.id\)\)/);
-  assert.match(source, /approval\.handBackLine\(approval\.pendingForRun\(await approval\.readProposals\(historicalStore\), run\.id\)\)/);
+  // The hand-back, the waiting question and the end of a run put the waiting comments on the user's task.
+  assert.match(source, /const proposed = await announceProposals\(gid\);/);
+  assert.match(source, /const proposed = run\.status === "waiting" \? await announceProposals\(run\.taskGid\) : "";/);
+  assert.match(source, /await announceLeftovers\(config, next\)\.catch\(\(\) => null\);/);
+  // "send" from Asana posts with the approval, and the inbox is where it is read.
+  const decide = source.slice(source.indexOf("async function decideFromAsana"), source.indexOf("async function takeOverFromAsana"));
+  assert.match(decide, /addAsanaTaskComment\(config, pending\.taskGid, text, \{ approved: true \}\)/);
+  assert.match(source, /if \(action\.type === "decide"\) \{\s*await decideFromAsana\(config, action, now\)/);
 });
 
 test("the agent's calls carry its run id, and its instructions say the user approves anything for a colleague", () => {

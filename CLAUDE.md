@@ -398,10 +398,17 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
 - **Taking a run over in a chat** (the user: "hvis noget lige pludselig udvikler sig, kan man så tage den over i en chat
   ... fra Asana opgaven?"). Every run is a Claude Code conversation on the PC; the VS Code extension's own URI handler
   opens one by id (`vscode://anthropic.claude-code/open?session=<id>`, read from the extension's `registerUriHandler`,
-  path `/open`). The agent's Asana comments (question, failure, done) end "Tag over i en chat: <biblen>/#tag-over/<run>";
-  that opens the Kontrolrum on the run, where one click (`run_takeover`) stops a working agent first and then opens the
-  conversation; the agent lets go of the task (all 🤖 tags off, so a later comment does not restart it). The
-  conversation id is `sessionId` (reported by the runner from Claude's first event) or the run id.
+  path `/open`). The agent's Asana comments (question, failure, done) end with how to take over: **answer "tag over" on
+  the task** (since 1/12, below). The inbox reads it, the run is let go of (`requestOpenChat`: stopped first if working,
+  all 🤖 tags off, so a later comment does not restart it) and the runner on the PC that ran it opens the URI itself once
+  the run is no longer running (`runner_poll` answers `open`, the runner reports `runner_opened`). The task is told only
+  when that cannot happen now (runner offline: open on its next start, or `claude --resume <id>`). The Kontrolrum keeps
+  its own button (`run_takeover`, `#tag-over/<run>`). The conversation id is `sessionId` (reported by the runner from
+  Claude's first event) or the run id.
+- **The user works in Asana, not in biblen** (the user, 1/12: "jeg vil gerne at vi nærmest udelader at skulle bruge
+  biblen ... jeg gider ikke derind hver gang"). Everything a run needs from the user is answered on their own task:
+  start (`Agent:`), answers, "send" / "send ikke" for proposed comments, "tag over". Biblen is the engine and the
+  overview; a link to it in an agent's comment is a regression.
 - **Questions:** Claude ends a turn with `[[spørgsmål]]{"text","options"}[[/spørgsmål]]`; the run shows "Venter på dig"
   with the options and a text box; the answer queues it again and the runner resumes the same conversation
   (`--session-id` = run id on the first turn, `--resume` with the latest session id after).
@@ -431,10 +438,15 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
   own task although RUNNER_RULES already forbade it - so it is enforced in code, `server/agents/comment-approval.js`:
   `addAsanaTaskComment` refuses a task not assigned to the token owner (a colleague's, or a card assigned to no one)
   with code `needs_approval`. From an agent run the comment is kept as a proposal instead (202, `posted: false`, Blob
-  `agents/comment-proposals.json`, one per run and task); the Kontrolrum shows it first ("Venter på din godkendelse",
-  editable, Send / Send ikke -> `comment_approve` / `comment_drop`, both refused to an agent run), and the run's
-  hand-back or question on the user's task says a comment waits (`#godkend`). Content requests, cards from templates
-  and project builds are refused to agent runs outright, and attachments only go on the user's own tasks.
+  `agents/comment-proposals.json`). Its "home" is the run's own task: the text goes there in full with the hand-back or
+  question (`announceProposals`; a run that ends without either gets a comment of its own, `announceLeftovers`), and the
+  user answers on that task - "send", "send ikke", "send 2", "send alle", or "send: <own text>" (`decisionOf` in
+  agent-inbox.js; anything else still goes to the agent, and a new run's proposal to the same colleague's task replaces
+  the old one). The task says what was sent. An agent's own `asana_comment` on the user's task is prefixed 🤖, so it can
+  never write "send" as the user. The Kontrolrum shows the same proposals (Send / Send ikke, editable; refused to an
+  agent run) - the only place for a run without a task. Content requests, cards from templates and project builds are
+  refused to agent runs outright, and attachments only go on the user's own tasks. The inbox scan runs from the
+  runner's poll, so "send" is read while the PC is on.
 - **Tested end to end 1/12** against production with the runner in the foreground: unsigned start refused by the API;
   wrong key and tampered text refused by the runner before Claude starts; a start from the real page (WebCrypto signature)
   answered in 5 s; a question round answered by a click and resumed in the same conversation; Stop ended a run 6 s after

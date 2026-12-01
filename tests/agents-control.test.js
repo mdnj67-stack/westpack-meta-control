@@ -192,7 +192,10 @@ test("the user can take a run over in a chat: a working agent is stopped first, 
   const review = runs.finishTurn(runs.claimRun(start().run, { now: at(1) }), { status: "review", text: "Færdig" }, { now: at(2) });
   assert.equal(runs.takeOverRun(review, { now: at(3) }).status, "done");
   assert.ok(runs.upsertIndex(null, taken).runs[0].takenOverAt, "the index says so too");
-  assert.match(runs.takeOverLine(ID), /^Tag over i en chat: https:\/\/project-4fcxa\.vercel\.app\/#tag-over\/0f8fad5b-/);
+  // Answered in Asana, not in biblen (the user, 1/12: "jeg gider ikke derind hver gang").
+  assert.match(runs.takeOverLine(ID), /Svar "tag over" her, så åbner samtalen i Claude Code i VS Code på din PC/);
+  assert.doesNotMatch(runs.takeOverLine(ID), /vercel\.app/);
+  assert.equal(runs.takeOverUrl(ID), `https://project-4fcxa.vercel.app/#tag-over/${ID}`, "the Kontrolrum keeps its own link");
 
   const route = fs.readFileSync(path.join(__dirname, "..", "api", "agents.js"), "utf8");
   assert.match(route, /run\.takenOverAt \? null : runs\.tagStateFor\(run\.status\)/, "a task taken over carries no agent tag, so a later comment does not start the agent again");

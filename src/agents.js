@@ -730,7 +730,7 @@ function renderProposals() {
   if (!pending.length) return "";
   return `
     <section class="wp-section agents-proposals" id="agents-proposals">
-      <div class="wp-section-header"><div><h3 class="wp-section-title">Venter på din godkendelse</h3><p class="wp-section-description">En agent skriver aldrig selv på en kollegas opgave. Det, den ville skrive, står her; intet er sendt, før du trykker Send.</p></div></div>
+      <div class="wp-section-header"><div><h3 class="wp-section-title">Venter på din godkendelse</h3><p class="wp-section-description">En agent skriver aldrig selv på en kollegas opgave. Det, den ville skrive, står her og på din opgave i Asana, hvor du også kan svare "send" eller "send ikke". Intet er sendt, før du har sagt ja.</p></div></div>
       <ul class="agents-items">${pending.map((item) => {
         const busy = state.commentBusy === item.id;
         const draft = state.commentDrafts[item.id] ?? item.text;

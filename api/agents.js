@@ -31,6 +31,9 @@
 //   POST run_takeover      - { id } stop the agent if working, let go of the task; answers the chat link to open
 //   POST runner_poll / runner_claim / runner_progress / runner_done - the PC runner (scripts/agent-runner.js)
 //   POST runner_orphans / runner_recover - on start, the runner queues again the runs it was stopped in the middle of
+//   POST runner_opened     - { id, missing } the runner opened a conversation the user asked for with "tag over" in Asana
+//                            (runner_poll answers `open` with those; the inbox scan in runner_poll also reads "send" /
+//                            "send ikke" for proposed comments - server/agents/agent-inbox.js)
 //   POST comment_approve   - { id, text? } send a comment an agent proposed for a colleague's task (the user only:
 //                            refused to a request from an agent run); POST comment_drop - { id } do not send it
 //
@@ -478,6 +481,89 @@ async function tickPlan(config, scope) {
   return dayPlan.describePlan(changed ? doc : stored, now);
 }
 
+// The comments waiting for approval on one of the user's tasks, as the text that goes on it; they are marked as told, so
+// the end of the run does not tell them again (announceLeftovers).
+async function announceProposals(homeTaskGid) {
+  if (!homeTaskGid) return "";
+  const doc = await approval.readProposals(historicalStore);
+  const pending = approval.pendingForHome(doc, homeTaskGid);
+  if (!pending.length) return "";
+  await approval.writeProposals(historicalStore, approval.markAnnounced(doc, pending.map((item) => item.id)));
+  return approval.announcement(pending);
+}
+
+// A run that ended without its hand-back saying so (no agent_task_done, or a proposal made after it) still puts its
+// proposals on the task.
+async function announceLeftovers(config, run) {
+  if (!config.asanaAccessToken || !run?.taskGid || !["review", "failed", "cancelled", "done"].includes(run.status)) return;
+  const doc = await approval.readProposals(historicalStore);
+  if (!approval.pendingForHome(doc, run.taskGid).some((item) => !item.announcedAt)) return;
+  const text = await announceProposals(run.taskGid);
+  if (!text) return;
+  const [me, raw] = await Promise.all([asanaGet(config, "/users/me", { opt_fields: "gid" }), asanaGet(config, `/tasks/${run.taskGid}`, { opt_fields: "gid,assignee.gid" })]);
+  await commentOnMyTask(config, { task: { gid: run.taskGid, assigneeGid: String(raw?.assignee?.gid || "") }, meGid: String(me?.gid || ""), text: `🤖 ${text.replace(/^💬 /, "")}` });
+}
+
+// "send" / "send ikke" on the user's own task, read by the inbox: the comments are sent as they stand (or as the user's
+// "send: <text>"), or dropped, and the task says what happened.
+async function decideFromAsana(config, action, now) {
+  const doc = await approval.readProposals(historicalStore);
+  const [me, raw] = await Promise.all([asanaGet(config, "/users/me", { opt_fields: "gid" }), asanaGet(config, `/tasks/${action.taskGid}`, { opt_fields: "gid,assignee.gid" })]);
+  const home = { gid: action.taskGid, assigneeGid: String(raw?.assignee?.gid || "") };
+  const meGid = String(me?.gid || "");
+  if (!action.ids.length) {
+    const count = approval.pendingForHome(doc, action.taskGid).length;
+    await commentOnMyTask(config, { task: home, meGid, text: `🤖 Der venter ${count} kommentarer her, så jeg ved ikke, hvilken du mener. Svar "send alle", "send 1" (eller fx "send 1 og 2") - eller "send ikke".` });
+    return;
+  }
+  let current = doc;
+  const lines = [];
+  for (const id of action.ids) {
+    const pending = approval.findPending(current, id);
+    if (!pending) continue;
+    const where = `${pending.assigneeName || "kollegaen"} på «${pending.taskName || "opgaven"}»`;
+    if (action.status === "dropped") {
+      current = approval.decideProposal(current, id, { status: "dropped" }, { now }).doc;
+      lines.push(`Sendes ikke: kommentaren til ${where}.`);
+      continue;
+    }
+    const text = action.text || pending.text;
+    try {
+      const comment = await addAsanaTaskComment(config, pending.taskGid, text, { approved: true });
+      current = approval.decideProposal(current, id, { status: "sent", text, commentGid: comment.gid }, { now }).doc;
+      lines.push(`Sendt til ${where}${action.text ? " med din tekst" : ""}.`);
+    } catch (error) {
+      lines.push(`Kunne ikke sendes til ${where}: ${String(error?.message || error).slice(0, 200)} Den venter stadig.`);
+    }
+  }
+  await approval.writeProposals(historicalStore, current);
+  if (lines.length) await commentOnMyTask(config, { task: home, meGid, text: `🤖 ${lines.join("\n")}` });
+}
+
+// "tag over" on the user's own task: the agent stops (if working) and lets go, and the runner on the PC that ran it opens
+// the conversation in VS Code. Said on the task only when that cannot happen at once.
+async function takeOverFromAsana(config, action, now) {
+  const run = await readAgentDoc(runs.runPath(action.runId)).catch(() => null);
+  if (!run) return;
+  const [me, raw, heartbeat] = await Promise.all([
+    asanaGet(config, "/users/me", { opt_fields: "gid" }),
+    asanaGet(config, `/tasks/${action.taskGid}`, { opt_fields: "gid,assignee.gid" }),
+    readAgentDoc(runs.RUNNER_PATH).catch(() => null)
+  ]);
+  const home = { gid: action.taskGid, assigneeGid: String(raw?.assignee?.gid || "") };
+  const meGid = String(me?.gid || "");
+  if (!run.turns) {
+    await commentOnMyTask(config, { task: home, meGid, text: "🤖 Agenten nåede ikke at gå i gang her, så der er ingen samtale at tage over." });
+    return;
+  }
+  if (run.status === "running") await writeAgentDoc(cancelPath(run.id), { at: now.toISOString(), takeover: true });
+  await saveRun(runs.requestOpenChat(run, { now }), config);
+  const runner = runs.runnerState(heartbeat, { now });
+  if (!runner.online || (runner.host && run.host && runner.host !== run.host)) {
+    await commentOnMyTask(config, { task: home, meGid, text: `🤖 Agenten har sluppet opgaven. PC-agenten kører ikke lige nu, så samtalen åbner i VS Code, når den starter igen. Du kan også køre claude --resume ${runs.conversationId(run)} i en terminal i westpack-meta-control.` });
+  }
+}
+
 // A Claude session has done a task the plan tagged: its comment goes on the task, "🤖 Agent" comes off and
 // "🤖 Agent: tjek" goes on, so the user sees it is back with them. Only a task assigned to the token owner.
 async function markAgentTaskDone(config, { taskGid, comment }) {
@@ -498,8 +584,8 @@ async function markAgentTaskDone(config, { taskGid, comment }) {
   // The run working on this task right now is the one handing it back; its conversation can be taken over from here.
   const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
   const working = (index?.runs || []).find((entry) => entry.taskGid === gid && entry.status === "running");
-  // Comments it proposed for colleagues' tasks are named here, so the user sees them where they read the hand-back.
-  const proposed = working ? approval.handBackLine(approval.pendingForRun(await approval.readProposals(historicalStore), working.id)) : "";
+  // Comments proposed for colleagues' tasks go here in full, to be answered "send" / "send ikke" on this task.
+  const proposed = await announceProposals(gid);
   if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}${proposed ? `\n\n${proposed}` : ""}${working ? `\n\n${runs.takeOverLine(working.id)}` : ""}` });
   await setAgentState(config, gid, "done");
   return { gid, name: String(raw?.name || ""), url: String(raw?.permalink_url || ""), tag: dayPlan.AGENT_DONE_TAG };
@@ -607,9 +693,17 @@ async function scanInbox(config, now = new Date()) {
     const doc = entry.status === "waiting" ? await readAgentDoc(runs.runPath(entry.id)).catch(() => null) : null;
     activeRuns[entry.taskGid] = { id: entry.id, status: entry.status, questionAt: doc?.question?.at || "" };
   }
-  const planned = inbox.planInbox({ tasks, activeRuns, state, meGid, since: window.since });
+  // The latest run per task with a conversation, for "tag over" (the index is newest first).
+  const lastRuns = {};
+  for (const entry of (index?.runs || []).filter((item) => item.taskGid && item.turns > 0)) lastRuns[entry.taskGid] ||= entry.id;
+  const pending = approval.pendingByHome(await approval.readProposals(historicalStore));
+  const planned = inbox.planInbox({ tasks, activeRuns, pending, lastRuns, state, meGid, since: window.since });
   for (const action of planned.actions) {
-    if (action.type === "start") {
+    if (action.type === "decide") {
+      await decideFromAsana(config, action, now).catch(() => null);
+    } else if (action.type === "takeover") {
+      await takeOverFromAsana(config, action, now).catch(() => null);
+    } else if (action.type === "start") {
       await saveRun(runs.createAsanaRun({ id: crypto.randomUUID(), task: action.task, instruction: action.instruction, source: action.source }, { now }), config);
     } else if (action.type === "answer") {
       const run = await readAgentDoc(runs.runPath(action.runId)).catch(() => null);
@@ -629,7 +723,7 @@ async function tellAsana(config, run) {
     asanaGet(config, `/tasks/${run.taskGid}`, { opt_fields: "gid,assignee.gid" })
   ]);
   const task = { gid: run.taskGid, assigneeGid: String(raw?.assignee?.gid || "") };
-  const proposed = run.status === "waiting" ? approval.handBackLine(approval.pendingForRun(await approval.readProposals(historicalStore), run.id)) : "";
+  const proposed = run.status === "waiting" ? await announceProposals(run.taskGid) : "";
   const text = run.status === "waiting"
     ? `🤖 Agenten spørger: ${run.question?.text || ""}${(run.question?.options || []).length ? `\n\n${run.question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}\n\nSvar med en kommentar her${(run.question?.options || []).length ? ` (fx "1")` : ""}, så fortsætter den.${proposed ? `\n\n${proposed}` : ""}\n\n${runs.takeOverLine(run.id)}`
     : `🤖 Agenten kunne ikke gøre den færdig: ${String(run.error || "").slice(0, 600)}\n\nSkriv en ny kommentar, der starter med "Agent:", for at prøve igen.${run.turns ? `\n\n${runs.takeOverLine(run.id)}` : ""}`;
@@ -724,11 +818,15 @@ async function handleControlPost(action, body, config, now = new Date()) {
     // New "Agent:" words in Asana become runs before the queue is read. A failed scan never fails the poll.
     await scanInbox(config, now).catch(() => null);
     const cancel = runs.validId(body.currentId) ? Boolean(await readAgentDoc(cancelPath(String(body.currentId))).catch(() => null)) : false;
-    if (body.busy) return [200, { ok: true, job: null, cancel }];
     const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
+    // Conversations the user asked to take over ("tag over" in Asana), for the PC that ran them, once no longer running.
+    const asked = (index?.runs || []).filter((entry) => entry.openChat === "requested" && entry.status !== "running").slice(0, 3);
+    const docs = await Promise.all(asked.map((entry) => readAgentDoc(runs.runPath(entry.id)).catch(() => null)));
+    const open = docs.filter((doc) => runs.wantsChatOpened(doc) && doc.status !== "running" && doc.host === String(body.host || "").slice(0, 80)).map((doc) => ({ id: doc.id, conversation: runs.conversationId(doc) }));
+    if (body.busy) return [200, { ok: true, job: null, cancel, open }];
     const next = runs.nextQueued(index);
     const job = next ? await readAgentDoc(runs.runPath(next.id)).catch(() => null) : null;
-    return [200, { ok: true, job: job && job.status === "queued" ? job : null, cancel }];
+    return [200, { ok: true, job: job && job.status === "queued" ? job : null, cancel, open }];
   }
   if (action === "runner_claim") {
     const claimed = runs.claimRun(await readRun(body.id), { now, host: body.host });
@@ -765,7 +863,14 @@ async function handleControlPost(action, body, config, now = new Date()) {
     const next = runs.finishTurn(await readRun(body.id), body, { now });
     await saveRun(next, config);
     await tellAsana(config, next).catch(() => null);
+    await announceLeftovers(config, next).catch(() => null);
     return [200, { ok: true, run: runs.describeRun(next) }];
+  }
+  // The runner opened a conversation the user asked for with "tag over" (missing: its session file was not on this PC).
+  if (action === "runner_opened") {
+    const next = runs.chatOpened(await readRun(body.id), { now, missing: body.missing === true });
+    await saveRun(next, config);
+    return [200, { ok: true }];
   }
   return null;
 }

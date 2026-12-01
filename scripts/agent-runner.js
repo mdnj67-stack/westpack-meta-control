@@ -9,6 +9,9 @@
 // progress streams to biblen; a question ends the turn and the run waits for the user's answer, then resumes the same
 // conversation. One run at a time.
 //
+// It also opens a conversation the user asked to take over by answering "tag over" on the task in Asana (runner_poll's
+// `open`): the VS Code extension's own URI, started on this PC, so the user never has to go through biblen for it.
+//
 //   node scripts/agent-runner.js            the loop (Task Scheduler starts it: scripts/register-agent-runner.ps1)
 //   node scripts/agent-runner.js --key      prints this PC's key, made the first time, to paste into biblen once
 //   node scripts/agent-runner.js --once     one poll, for a test
@@ -26,7 +29,7 @@ process.chdir(ROOT);
 const { getConfig } = require("../server/lib/config");
 const runs = require("../server/agents/agent-runs");
 
-const VERSION = "2";
+const VERSION = "3";
 const BASE = (process.env.AGENT_RUNNER_BASE || "https://project-4fcxa.vercel.app").replace(/\/+$/, "");
 const HOME_DIR = path.join(os.homedir(), ".westpack-agent-runner");
 const KEY_FILE = path.join(HOME_DIR, "key");
@@ -252,6 +255,29 @@ async function recoverOrphans(key) {
   }
 }
 
+// "tag over" in Asana: open the conversation in Claude Code in VS Code (the extension's URI handler, path /open). The id is
+// checked as a UUID before it goes near a shell.
+const opened = new Set();
+async function openConversations(list = []) {
+  for (const item of list) {
+    const conversation = String(item?.conversation || "");
+    if (!/^[0-9a-f-]{36}$/i.test(conversation) || opened.has(item.id)) continue;
+    opened.add(item.id);
+    const missing = !fs.existsSync(sessionFile(conversation));
+    const uri = `vscode://anthropic.claude-code/open?session=${conversation}`;
+    try {
+      const child = process.platform === "win32"
+        ? spawn("cmd.exe", ["/d", "/s", "/c", `start "" "${uri}"`], { windowsVerbatimArguments: true, windowsHide: true, detached: true, stdio: "ignore" })
+        : spawn(process.platform === "darwin" ? "open" : "xdg-open", [uri], { detached: true, stdio: "ignore" });
+      child.unref();
+      log(`run ${item.id}: opened in VS Code (tag over)${missing ? " - but its conversation file is not on this PC" : ""}`);
+    } catch (error) {
+      log(`run ${item.id}: could not open VS Code - ${error.message}`);
+    }
+    await request("runner_opened", { id: item.id, missing }).catch((error) => log(`run ${item.id}: runner_opened - ${error.message}`));
+  }
+}
+
 // The poll keeps running while a run works, so biblen sees the runner as here and busy, and a cancel arrives.
 let working = false;
 async function poll(key, { wait = false } = {}) {
@@ -260,6 +286,7 @@ async function poll(key, { wait = false } = {}) {
     current.cancelled = true;
     killTree(current.child);
   }
+  await openConversations(answer.open);
   if (!working && answer.job) {
     working = true;
     const done = handle(answer.job, key).catch((error) => log(`run ${answer.job.id}: ${error.message}`)).finally(() => {
