@@ -27,6 +27,25 @@ const STALE_RUNNING_MS = 75 * 60 * 1000;
 const QUESTION_OPEN = "[[spørgsmål]]";
 const QUESTION_CLOSE = "[[/spørgsmål]]";
 
+// What an agent is doing with a task, shown on the task itself in Asana as one tag at a time (the user, 1/12: "en forskel
+// på om agenten lige er på den, men ikke arbejder på den kontra agenten arbejder specifikt på opgaven lige nu og agenten
+// er færdig med den specifikke opgave"). `was` is the name the tag had before, so existing tags are renamed, not doubled.
+const AGENT_TAGS = {
+  can: { name: "🤖 Agent kan", color: "light-purple", was: "🤖 Agent" },
+  queued: { name: "🤖 Agent i kø", color: "light-warm-gray" },
+  working: { name: "🤖 Agent arbejder", color: "light-blue" },
+  waiting: { name: "🤖 Agent venter på dig", color: "light-orange" },
+  done: { name: "🤖 Agent færdig – tjek", color: "light-green", was: "🤖 Agent: tjek" }
+};
+
+function tagStateFor(status) {
+  if (status === "queued") return "queued";
+  if (status === "running") return "working";
+  if (status === "waiting") return "waiting";
+  if (status === "review" || status === "done") return "done";
+  return "can"; // failed or stopped: back to "an agent can take it"
+}
+
 const runPath = (id) => `agents/runs/${id}.json`;
 const INDEX_PATH = "agents/runs-index.json";
 const RUNNER_PATH = "agents/runner.json";
@@ -339,6 +358,8 @@ function progressLines(event) {
 
 module.exports = {
   ACTIVE,
+  AGENT_TAGS,
+  tagStateFor,
   INDEX_PATH,
   QUESTION_CLOSE,
   QUESTION_OPEN,

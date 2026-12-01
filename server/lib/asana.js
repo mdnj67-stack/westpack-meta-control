@@ -623,6 +623,32 @@ async function ensureAsanaTag(config, { workspaceGid, name, color = "" }) {
   return { gid: String(created?.gid || ""), name: wanted, created: true };
 }
 
+// The agent's state tags (server/agents/agent-runs.js AGENT_TAGS): each found by name, or renamed from the name it had
+// before (so tasks keep their tag), or made once. Returns { state: gid }.
+async function ensureAgentTags(config, { workspaceGid, tags }) {
+  const found = {};
+  for (const [state, spec] of Object.entries(tags)) {
+    const byName = async (name) => {
+      const list = await asanaGet(config, `/workspaces/${workspaceGid}/typeahead`, { resource_type: "tag", query: name, count: 20, opt_fields: "gid,name" });
+      return (Array.isArray(list) ? list : []).find((tag) => String(tag?.name || "").trim() === name) || null;
+    };
+    const current = await byName(spec.name);
+    if (current) {
+      found[state] = String(current.gid);
+      continue;
+    }
+    const old = spec.was ? await byName(spec.was) : null;
+    if (old) {
+      await asanaSend(config, "PUT", `/tags/${old.gid}`, { name: spec.name, color: spec.color });
+      found[state] = String(old.gid);
+      continue;
+    }
+    const created = await asanaSend(config, "POST", `/workspaces/${workspaceGid}/tags`, { name: spec.name, color: spec.color }, "opt_fields=gid");
+    found[state] = String(created?.gid || "");
+  }
+  return found;
+}
+
 async function tagMyTask(config, { task, meGid, tagGid, remove = false }) {
   refuseNotMine(task, meGid);
   return asanaSend(config, "POST", `/tasks/${task.gid}/${remove ? "removeTag" : "addTag"}`, { tag: tagGid });
@@ -1278,6 +1304,7 @@ module.exports = {
   createMyTasksSection,
   setMyTaskDates,
   ensureAsanaTag,
+  ensureAgentTags,
   tagMyTask,
   commentOnMyTask,
   removeMyTaskComments,

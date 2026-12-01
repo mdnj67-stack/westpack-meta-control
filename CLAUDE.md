@@ -408,6 +408,12 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
   the author, so no browser signature - `serverMade`). A run that waits posts its question as a comment ("🤖 Agenten
   spørger", numbered options) and the user's next comment answers it ("2" = option two); a failed one says so too. The
   agent's own comments always start with 🤖 and are never read as the user's. The first scan only sets the start point.
+- **One state tag on the task at a time** (the user: "en forskel på om agenten lige er på den, men ikke arbejder på den
+  kontra agenten arbejder specifikt på opgaven lige nu og agenten er færdig"): `runs.AGENT_TAGS` - 🤖 Agent kan (the
+  plan's suggestion, purple), i kø (grey), arbejder (blue), venter på dig (orange), færdig – tjek (green). `saveRun(run,
+  config)` sets the one for the run's status (`tagStateFor`; failed or stopped goes back to "kan") and takes the others
+  off; gids cached in `agents/tags.json`. The first look-up renamed the old "🤖 Agent" and "🤖 Agent: tjek" so tagged
+  tasks kept their tag. All five start with 🤖, so any comment on such a task reaches the agent.
 - `scripts/biblen.js` is how agents call biblen (logs in itself). The first real run, before it existed, spent minutes
   reading environment variables for a password.
 - **Tested end to end 1/12** against production with the runner in the foreground: unsigned start refused by the API;

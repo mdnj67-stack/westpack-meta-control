@@ -65,6 +65,7 @@ const {
   collectAsanaPages,
   commentOnMyTask,
   createAsanaTask,
+  ensureAgentTags,
   ensureAsanaTag,
   placeMyTask,
   readMyTasks,
@@ -455,7 +456,7 @@ function planDeps(config) {
     },
     place: (args) => placeMyTask(config, args),
     dates: (args) => setMyTaskDates(config, args),
-    ensureTag: (args) => ensureAsanaTag(config, args),
+    ensureTag: async () => ({ gid: (await agentTagGids(config)).gids.can }),
     tag: (args) => tagMyTask(config, args),
     uncomment: (args) => removeMyTaskComments(config, args)
   };
@@ -487,10 +488,7 @@ async function markAgentTaskDone(config, { taskGid, comment }) {
   const task = { gid, assigneeGid: String(raw?.assignee?.gid || "") };
   const text = String(comment || "").trim();
   if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}` });
-  const agentTag = (raw?.tags || []).find((tag) => tag?.name === dayPlan.AGENT_TAG);
-  if (agentTag) await tagMyTask(config, { task, meGid, tagGid: String(agentTag.gid), remove: true });
-  const done = await ensureAsanaTag(config, { workspaceGid, name: dayPlan.AGENT_DONE_TAG, color: dayPlan.AGENT_DONE_TAG_COLOR });
-  await tagMyTask(config, { task, meGid, tagGid: done.gid });
+  await setAgentState(config, gid, "done");
   return { gid, name: String(raw?.name || ""), url: String(raw?.permalink_url || ""), tag: dayPlan.AGENT_DONE_TAG };
 }
 
@@ -500,10 +498,42 @@ async function markAgentTaskDone(config, { taskGid, comment }) {
 
 const cancelPath = (id) => `agents/runs/${id}-cancel.json`;
 
-async function saveRun(run) {
+// The agent's state on its Asana task, as one of five tags (runs.AGENT_TAGS): can, queued, working, waiting, done. The
+// tag gids are kept in agents/tags.json after the first look-up (which also renames the two tags that existed before).
+const TAGS_PATH = "agents/tags.json";
+async function agentTagGids(config) {
+  const cached = await readAgentDoc(TAGS_PATH).catch(() => null);
+  const states = Object.keys(runs.AGENT_TAGS);
+  if (cached?.gids && states.every((state) => cached.gids[state]) && cached.meGid) return cached;
+  const me = await asanaGet(config, "/users/me", { opt_fields: "gid,workspaces.gid" });
+  const workspaceGid = String(me?.workspaces?.[0]?.gid || "");
+  const gids = await ensureAgentTags(config, { workspaceGid, tags: runs.AGENT_TAGS });
+  const doc = { gids, meGid: String(me?.gid || ""), workspaceGid, at: new Date().toISOString() };
+  await writeAgentDoc(TAGS_PATH, doc);
+  return doc;
+}
+
+async function setAgentState(config, taskGid, state) {
+  if (!config.asanaAccessToken || !/^\d+$/.test(String(taskGid || "")) || !runs.AGENT_TAGS[state]) return;
+  const { gids, meGid } = await agentTagGids(config);
+  const raw = await asanaGet(config, `/tasks/${taskGid}`, { opt_fields: "gid,assignee.gid,tags.gid" });
+  const task = { gid: String(taskGid), assigneeGid: String(raw?.assignee?.gid || "") };
+  const has = new Set((raw?.tags || []).map((tag) => String(tag?.gid || "")));
+  for (const [other, gid] of Object.entries(gids)) {
+    if (other !== state && has.has(gid)) await tagMyTask(config, { task, meGid, tagGid: gid, remove: true });
+  }
+  if (!has.has(gids[state])) await tagMyTask(config, { task, meGid, tagGid: gids[state] });
+}
+
+// A failed tag write never fails the run's own step.
+const syncRunTag = (config, run) => (run?.taskGid ? setAgentState(config, run.taskGid, runs.tagStateFor(run.status)).catch(() => null) : null);
+
+// With config, the run's Asana task gets the tag for its new state (queued, working, waiting, done, or back to can).
+async function saveRun(run, config = null) {
   await writeAgentDoc(runs.runPath(run.id), run);
   const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
   await writeAgentDoc(runs.INDEX_PATH, runs.upsertIndex(index, run));
+  if (config) await syncRunTag(config, run);
   return run;
 }
 
@@ -566,11 +596,11 @@ async function scanInbox(config, now = new Date()) {
   const planned = inbox.planInbox({ tasks, activeRuns, state, meGid, since: window.since });
   for (const action of planned.actions) {
     if (action.type === "start") {
-      await saveRun(runs.createAsanaRun({ id: crypto.randomUUID(), task: action.task, instruction: action.instruction, source: action.source }, { now }));
+      await saveRun(runs.createAsanaRun({ id: crypto.randomUUID(), task: action.task, instruction: action.instruction, source: action.source }, { now }), config);
     } else if (action.type === "answer") {
       const run = await readAgentDoc(runs.runPath(action.runId)).catch(() => null);
       const out = runs.answerFromAsana(run, { text: action.text }, { now });
-      if (out.run) await saveRun(out.run);
+      if (out.run) await saveRun(out.run, config);
     }
   }
   await writeAgentDoc(INBOX_PATH, { ...planned.state, lastScanAt: now.toISOString() });
@@ -620,25 +650,25 @@ async function handleControlPost(action, body, config, now = new Date()) {
     const out = runs.createRun(body, { now });
     if (out.error) return [400, { error: out.error }];
     if (await readAgentDoc(runs.runPath(out.run.id)).catch(() => null)) return [409, { error: "That run exists already." }];
-    await saveRun(out.run);
+    await saveRun(out.run, config);
     return [200, { ok: true, run: runs.describeRun(out.run) }];
   }
   if (action === "run_answer") {
     const out = runs.answerRun(await readRun(body.id), body, { now });
     if (out.error) return [400, { error: out.error }];
-    await saveRun(out.run);
+    await saveRun(out.run, config);
     return [200, { ok: true, run: runs.describeRun(out.run) }];
   }
   if (action === "run_cancel") {
     const run = await readRun(body.id);
     if (run.status === "running") await writeAgentDoc(cancelPath(run.id), { at: now.toISOString() });
     const next = runs.cancelRun(run, { now });
-    await saveRun(next);
+    await saveRun(next, config);
     return [200, { ok: true, run: runs.describeRun(next) }];
   }
   if (action === "run_close") {
     const next = runs.closeRun(await readRun(body.id), { now });
-    await saveRun(next);
+    await saveRun(next, config);
     return [200, { ok: true, run: runs.describeRun(next) }];
   }
   // The runner's side. The runner logs in with the app password; what it runs it checks itself against the key the
@@ -657,7 +687,7 @@ async function handleControlPost(action, body, config, now = new Date()) {
   if (action === "runner_claim") {
     const claimed = runs.claimRun(await readRun(body.id), { now, host: body.host });
     if (!claimed) return [409, { error: "The run is not queued any more." }];
-    await saveRun(claimed);
+    await saveRun(claimed, config);
     return [200, { ok: true, run: claimed }];
   }
   if (action === "runner_progress") {
@@ -669,7 +699,7 @@ async function handleControlPost(action, body, config, now = new Date()) {
   }
   if (action === "runner_done") {
     const next = runs.finishTurn(await readRun(body.id), body, { now });
-    await saveRun(next);
+    await saveRun(next, config);
     await tellAsana(config, next).catch(() => null);
     return [200, { ok: true, run: runs.describeRun(next) }];
   }

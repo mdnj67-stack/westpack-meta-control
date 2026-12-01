@@ -524,7 +524,7 @@ function renderPlanList(tasks = [], { agent = false } = {}) {
     <li class="agents-item">
       <div class="agents-item-head">${agent ? badge(AGENT_FIT, task.agent) : ""}<strong>${planTaskLink(task)}</strong>${task.due ? `<span class="agents-when">Due ${escapeHtml(formatDay(task.due, SHORT_DAY))}</span>` : ""}</div>
       ${agent && task.agentWhat ? `<p class="agents-item-detail">${escapeHtml(task.agentWhat)}</p>` : task.why ? `<p class="agents-item-detail">${escapeHtml(task.why)}</p>` : ""}
-      ${agent && ["today", "next"].includes(task.bucket) ? `<p class="agents-item-meta">${task.tagged ? "Tagged “🤖 Agent” in Asana" : "Tagged on the next write to Asana"}</p>` : ""}
+      ${agent && ["today", "next"].includes(task.bucket) ? `<p class="agents-item-meta">${task.tagged ? "Tagged “🤖 Agent kan” in Asana" : "Tagged on the next write to Asana"}</p>` : ""}
     </li>`).join("")}</ul>`;
 }
 
@@ -556,7 +556,7 @@ function renderPlan({ compact = false } = {}) {
         ${plan.focus ? `<div class="agents-plan-focus"><p class="wp-eyebrow">Most value today</p><p><strong>${planTaskLink(plan.focus)}</strong></p>${plan.focus.why ? `<p class="agents-item-detail">${escapeHtml(plan.focus.why)}</p>` : ""}</div>` : ""}
         ${renderPlanTimeline(plan)}
         ${plan.overflow?.length ? `<p class="agents-plan-subhead">Today, but no time left for them</p>${renderPlanList(plan.overflow)}` : ""}
-        ${!compact && plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")} now</p><p class="wp-help">Tagged “🤖 Agent” in Asana: today's and the next days' tasks an agent can do. Tell Claude “tag agent-opgaverne”, and it does them and hands each back tagged “🤖 Agent: tjek” with a comment on what was done.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
+        ${!compact && plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")} now</p><p class="wp-help">Tagged “🤖 Agent kan” in Asana: today's and the next days' tasks an agent can do. Write a comment on one in Asana, or press Start in the Kontrolrum, and the tag follows the agent: i kø, arbejder, venter på dig, færdig – tjek.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
         ${!compact && plan.agentLater?.length ? `<details class="agents-plan-group"><summary>An agent could also take, later (${plan.agentLater.length})</summary><p class="wp-help">Not tagged: they are not planned for the next days. They are tagged when they move up.</p>${renderPlanList(plan.agentLater, { agent: true })}</details>` : ""}
         ${plan.notes?.length ? `<p class="agents-plan-subhead">Worth knowing</p><ul class="agents-items">${plan.notes.map((note) => `<li class="agents-item"><p class="agents-item-detail">${escapeHtml(note)}</p></li>`).join("")}</ul>` : ""}
         ${groups.map((bucket) => `<details class="agents-plan-group"><summary>${escapeHtml(plan.labels?.[bucket] || bucket)} (${plan.buckets[bucket].length})</summary>${renderPlanList(plan.buckets[bucket])}</details>`).join("")}
@@ -644,7 +644,7 @@ const RUN_STATUS = {
   queued: { label: "I kø", tone: "" },
   running: { label: "Arbejder", tone: "is-info" },
   waiting: { label: "Venter på dig", tone: "is-warning" },
-  review: { label: "Til tjek", tone: "is-success" },
+  review: { label: "Færdig – tjek", tone: "is-success" },
   done: { label: "Set", tone: "" },
   failed: { label: "Fejlede", tone: "is-danger" },
   cancelled: { label: "Stoppet", tone: "" }
@@ -751,7 +751,7 @@ function renderControl() {
     ${renderKey()}
     ${active.length || review.length ? `
     <section class="wp-section">
-      <div class="wp-section-header"><div><h3 class="wp-section-title">Agenterne</h3><p class="wp-section-description">Det, der kører, venter på dig eller er klar til dit tjek. En opgave fra Asana kommer også tilbage dér med “🤖 Agent: tjek”.</p></div></div>
+      <div class="wp-section-header"><div><h3 class="wp-section-title">Agenterne</h3><p class="wp-section-description">Det, der kører, venter på dig eller er klar til dit tjek. På opgaven i Asana følger tagget med: 🤖 Agent i kø, arbejder, venter på dig, færdig – tjek.</p></div></div>
       <ul class="agents-items">${[...active, ...review].map(renderRunCard).join("")}</ul>
     </section>` : ""}
     <section class="wp-section">

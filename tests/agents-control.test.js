@@ -132,3 +132,18 @@ test("the route queues and reports, and never runs an agent itself", () => {
   for (const action of ["run_start", "run_answer", "run_cancel", "run_close", "runner_poll", "runner_claim", "runner_progress", "runner_done"]) assert.ok(route.includes(`"${action}"`), action);
   assert.doesNotMatch(route, /child_process|spawn\(/);
 });
+
+test("the task in Asana shows one agent state at a time: can, queued, working, waiting, done", () => {
+  assert.deepEqual(["queued", "running", "waiting", "review", "done", "failed", "cancelled"].map(runs.tagStateFor), ["queued", "working", "waiting", "done", "done", "can", "can"]);
+  const names = Object.values(runs.AGENT_TAGS).map((tag) => tag.name);
+  assert.deepEqual(names, ["🤖 Agent kan", "🤖 Agent i kø", "🤖 Agent arbejder", "🤖 Agent venter på dig", "🤖 Agent færdig – tjek"]);
+  assert.ok(names.every((name) => name.startsWith("🤖")), "every state tag marks the task as the agent's, so any comment on it reaches the agent");
+  const colours = new Set(["dark-pink", "dark-green", "dark-blue", "dark-red", "dark-teal", "dark-brown", "dark-orange", "dark-purple", "dark-warm-gray", "light-pink", "light-green", "light-blue", "light-red", "light-teal", "light-brown", "light-orange", "light-purple", "light-warm-gray"]);
+  assert.ok(Object.values(runs.AGENT_TAGS).every((tag) => colours.has(tag.color)), "only colours Asana accepts");
+  assert.equal(runs.AGENT_TAGS.can.was, "🤖 Agent", "the tag tasks already carry is renamed, not doubled");
+  assert.equal(runs.AGENT_TAGS.done.was, "🤖 Agent: tjek");
+  const route = fs.readFileSync(path.join(__dirname, "..", "api", "agents.js"), "utf8");
+  assert.match(route, /if \(config\) await syncRunTag\(config, run\);/);
+  assert.match(route, /await setAgentState\(config, gid, "done"\);/);
+  assert.match(route, /if \(other !== state && has\.has\(gid\)\) await tagMyTask\(config, \{ task, meGid, tagGid: gid, remove: true \}\);/, "the other state tags come off");
+});

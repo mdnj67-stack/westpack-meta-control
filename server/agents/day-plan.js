@@ -23,10 +23,14 @@ const crypto = require("crypto");
 
 const DAY_PLAN_VERSION = 1;
 const TIME_ZONE = "Europe/Copenhagen";
-const AGENT_TAG = "🤖 Agent";
-const AGENT_DONE_TAG = "🤖 Agent: tjek";
-const AGENT_TAG_COLOR = "light-purple";
-const AGENT_DONE_TAG_COLOR = "light-green";
+const { AGENT_TAGS } = require("./agent-runs");
+
+const AGENT_TAG = AGENT_TAGS.can.name;
+const AGENT_DONE_TAG = AGENT_TAGS.done.name;
+const AGENT_TAG_COLOR = AGENT_TAGS.can.color;
+const AGENT_DONE_TAG_COLOR = AGENT_TAGS.done.color;
+// A task an agent is queued on, working on, waiting with or done with is not the plan's to tag or untag.
+const AGENT_STATE_TAGS = new Set(["queued", "working", "waiting", "done"].map((state) => AGENT_TAGS[state].name).concat(AGENT_TAGS.done.was));
 // The buckets follow the sections the user already keeps in My Tasks (read 2026-12-01): "🔥 Today", "⏭️ Next (1–5
 // dage)", "⚙️ Lang tid" and "📦Parkering". The plan never makes sections of its own. Any other section ("🧠 Idéer /
 // Brainstorm", "To do: Julie") is the user's own and is locked: nothing in it is moved or dated; it is only looked at
@@ -442,8 +446,8 @@ function planWrites({ plan, schedule, tasks = [], sections = [], order = {}, tod
     const task = byGid.get(item.gid);
     if (!task) continue;
     const entry = ledgerEntry(ledger[item.gid]);
-    const hasTag = task.tags.some((tag) => tag.name === AGENT_TAG || (tagGids.agent && tag.gid === tagGids.agent));
-    const hasDone = task.tags.some((tag) => tag.name === AGENT_DONE_TAG || (tagGids.done && tag.gid === tagGids.done));
+    const hasTag = task.tags.some((tag) => tag.name === AGENT_TAG || tag.name === AGENT_TAGS.can.was || (tagGids.agent && tag.gid === tagGids.agent));
+    const hasDone = task.tags.some((tag) => AGENT_STATE_TAGS.has(tag.name) || (tagGids.done && tag.gid === tagGids.done));
     if (taggable(item)) {
       if (!hasTag && !hasDone) writes.push({ id: `tag:${item.gid}`, kind: "tag", task: item.gid });
     } else if (hasTag && entry.tagged) {
