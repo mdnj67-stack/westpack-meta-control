@@ -42,6 +42,9 @@ test("the browser signs exactly the text the runner checks", () => {
   assert.equal(runs.signingText({ id: "a", kind: "task", taskGid: "1", text: "t" }), "v1\na\ntask\n1\nt");
   assert.match(src, /name: "HMAC", hash: "SHA-256"/);
   assert.match(src, /localStorage\.setItem\(AGENT_KEY_STORAGE/);
+  // The runs use the team's Claude subscription, so no money is shown (the user, 1/12: "kan vi så ikke fjerne det med
+  // et beløb"); Claude's own cost estimate stays on the server only.
+  assert.doesNotMatch(src, /costUsd/);
   assert.doesNotMatch(src, /run_start[^\n]*agentKey/, "the key never goes to the server");
 });
 

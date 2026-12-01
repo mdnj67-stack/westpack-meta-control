@@ -700,7 +700,7 @@ function renderKey() {
 
 function renderRunCard(run) {
   const status = badge(RUN_STATUS, run.status);
-  const head = `<div class="agents-item-head">${status}<strong>${run.taskUrl ? externalLink(run.taskUrl, run.title) : escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt || run.createdAt))}${(run.costUsd || run.turnCostUsd) ? ` · $${(Number(run.costUsd || 0) + Number(run.turnCostUsd || 0)).toFixed(2)}` : ""}</span></div>`;
+  const head = `<div class="agents-item-head">${status}<strong>${run.taskUrl ? externalLink(run.taskUrl, run.title) : escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt || run.createdAt))}</span></div>`;
   const stop = ["queued", "running", "waiting"].includes(run.status) ? `<button class="wp-button is-ghost is-sm" type="button" data-agents-run-cancel="${escapeHtml(run.id)}">Stop</button>` : "";
   let body = "";
   if (run.status === "running" || run.status === "queued") {
