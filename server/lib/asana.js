@@ -509,6 +509,132 @@ async function updateAsanaTask(config, { taskGid, name, notes, dueOn, startAt, d
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// My Tasks - the token owner's own list, for the day plan (2026-12-01, the user: "sortere min my tasks ... en ai agent
+// ... styrer min dag ... sætte et tag på så jeg ved at der er en agent på opgaven"). Read: the list, its sections, the
+// order inside each section and every open task. The writes below are only ever called by the day plan for tasks read
+// from this list, and each one refuses a task whose assignee (as read) is not the token owner.
+const MY_TASK_FIELDS = [
+  "gid", "name", "notes", "due_on", "due_at", "start_on", "start_at", "created_at", "modified_at", "completed",
+  "permalink_url", "assignee.gid", "assignee_section.gid", "assignee_section.name", "memberships.project.gid",
+  "memberships.project.name", "memberships.section.name", "tags.gid", "tags.name", "parent.gid", "parent.name", "num_subtasks"
+].join(",");
+
+function normalizeMyTask(task = {}) {
+  const memberships = Array.isArray(task.memberships) ? task.memberships : [];
+  return {
+    gid: String(task.gid || ""),
+    name: String(task.name || ""),
+    notes: String(task.notes || "").slice(0, 1200),
+    dueOn: String(task.due_on || ""),
+    dueAt: String(task.due_at || ""),
+    startOn: String(task.start_on || ""),
+    startAt: String(task.start_at || ""),
+    createdAt: String(task.created_at || ""),
+    modifiedAt: String(task.modified_at || ""),
+    url: String(task.permalink_url || ""),
+    assigneeGid: String(task.assignee?.gid || ""),
+    sectionGid: String(task.assignee_section?.gid || ""),
+    sectionName: String(task.assignee_section?.name || ""),
+    projects: memberships.map((item) => ({ name: String(item?.project?.name || ""), section: String(item?.section?.name || "") })).filter((item) => item.name),
+    tags: (Array.isArray(task.tags) ? task.tags : []).map((tag) => ({ gid: String(tag?.gid || ""), name: String(tag?.name || "") })).filter((tag) => tag.gid),
+    parent: task.parent?.gid ? { gid: String(task.parent.gid), name: String(task.parent.name || "") } : null,
+    subtasks: Number(task.num_subtasks || 0)
+  };
+}
+
+async function readMyTasks(config) {
+  const me = await asanaGet(config, "/users/me", { opt_fields: "gid,name,workspaces.gid" });
+  const meGid = String(me?.gid || "");
+  const workspaceGid = String(me?.workspaces?.[0]?.gid || "");
+  const list = await asanaGet(config, "/users/me/user_task_list", { workspace: workspaceGid, opt_fields: "gid,name" });
+  const listGid = String(list?.gid || "");
+  if (!meGid || !workspaceGid || !listGid) {
+    const error = new Error("Asana did not return the token owner's My Tasks.");
+    error.statusCode = 502;
+    throw error;
+  }
+  let sections = [];
+  let sectionsError = "";
+  try {
+    sections = (await collectAsanaPages(config, `/projects/${listGid}/sections`, { opt_fields: "gid,name" }, 2))
+      .map((item) => ({ gid: String(item?.gid || ""), name: String(item?.name || "") }))
+      .filter((item) => item.gid);
+  } catch (error) {
+    sectionsError = String(error?.message || error);
+  }
+  const rows = await collectAsanaPages(config, `/user_task_lists/${listGid}/tasks`, { completed_since: "now", opt_fields: MY_TASK_FIELDS }, 8);
+  const tasks = rows.filter((task) => task?.gid && !task.completed).map(normalizeMyTask);
+  // The order inside each section, as the list shows it (the list's own task endpoint is not ordered by section).
+  const order = {};
+  let orderError = "";
+  for (const section of sections) {
+    try {
+      const inSection = await collectAsanaPages(config, `/sections/${section.gid}/tasks`, { completed_since: "now", opt_fields: "gid,completed" }, 8);
+      order[section.gid] = inSection.filter((task) => task?.gid && !task.completed).map((task) => String(task.gid));
+    } catch (error) {
+      orderError = String(error?.message || error);
+    }
+  }
+  return { me: { gid: meGid, name: String(me?.name || "") }, workspaceGid, listGid, sections, sectionsError, order, orderError, tasks };
+}
+
+function refuseNotMine(task, meGid) {
+  if (!task || !meGid || String(task.assigneeGid || "") !== String(meGid)) {
+    const error = new Error("Only tasks in your own My Tasks can be changed by the day plan.");
+    error.statusCode = 403;
+    throw error;
+  }
+}
+
+// Moves one of my tasks into a section of My Tasks, at a place given by insert_before / insert_after (or the top).
+async function placeMyTask(config, { task, meGid, sectionGid, insertBefore = "", insertAfter = "" }) {
+  refuseNotMine(task, meGid);
+  const data = { task: task.gid };
+  if (insertBefore) data.insert_before = insertBefore;
+  else if (insertAfter) data.insert_after = insertAfter;
+  return asanaSend(config, "POST", `/sections/${sectionGid}/addTask`, data);
+}
+
+async function createMyTasksSection(config, { listGid, name, insertAfter = "", insertBefore = "" }) {
+  const data = { name: String(name || "").trim().slice(0, MAX_SECTION_NAME_CHARS) };
+  if (insertBefore) data.insert_before = insertBefore;
+  else if (insertAfter) data.insert_after = insertAfter;
+  const created = await asanaSend(config, "POST", `/projects/${listGid}/sections`, data, "opt_fields=gid,name");
+  return { gid: String(created?.gid || ""), name: String(created?.name || data.name) };
+}
+
+// Dates on one of my tasks: { due_on } or { due_at, start_at } or { start_on } (the plan decides which; see day-plan.js).
+async function setMyTaskDates(config, { task, meGid, data }) {
+  refuseNotMine(task, meGid);
+  const allowed = {};
+  for (const key of ["due_on", "due_at", "start_on", "start_at"]) if (key in data) allowed[key] = data[key];
+  if (!Object.keys(allowed).length) return null;
+  return asanaSend(config, "PUT", `/tasks/${task.gid}`, allowed, "opt_fields=gid,due_on,due_at,start_on,start_at");
+}
+
+// A tag in the workspace, found by its exact name or made once.
+async function ensureAsanaTag(config, { workspaceGid, name, color = "" }) {
+  const wanted = String(name || "").trim();
+  const found = await asanaGet(config, `/workspaces/${workspaceGid}/typeahead`, { resource_type: "tag", query: wanted, count: 20, opt_fields: "gid,name" });
+  const match = (Array.isArray(found) ? found : []).find((tag) => String(tag?.name || "").trim() === wanted);
+  if (match) return { gid: String(match.gid), name: wanted, created: false };
+  const created = await asanaSend(config, "POST", `/workspaces/${workspaceGid}/tags`, { name: wanted, ...(color ? { color } : {}) }, "opt_fields=gid,name");
+  return { gid: String(created?.gid || ""), name: wanted, created: true };
+}
+
+async function tagMyTask(config, { task, meGid, tagGid, remove = false }) {
+  refuseNotMine(task, meGid);
+  return asanaSend(config, "POST", `/tasks/${task.gid}/${remove ? "removeTag" : "addTag"}`, { tag: tagGid });
+}
+
+async function commentOnMyTask(config, { task, meGid, text }) {
+  refuseNotMine(task, meGid);
+  const body = String(text || "").trim().slice(0, 4000);
+  if (!body) return null;
+  return asanaSend(config, "POST", `/tasks/${task.gid}/stories`, { text: body }, "opt_fields=gid");
+}
+
 // Workspace members whose name starts with or contains the query, so a content request can name who it is for.
 // Read-only (Asana's typeahead).
 async function findAsanaUsers(config, query) {
@@ -1134,6 +1260,14 @@ module.exports = {
   addAsanaTaskComment,
   buildAsanaProject,
   normalizeProjectOutline,
+  readMyTasks,
+  normalizeMyTask,
+  placeMyTask,
+  createMyTasksSection,
+  setMyTaskDates,
+  ensureAsanaTag,
+  tagMyTask,
+  commentOnMyTask,
   asanaGet,
   collectAsanaPages,
   attachFileToAsanaTask,

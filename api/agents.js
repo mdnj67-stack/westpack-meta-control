@@ -42,7 +42,7 @@ const {
 const { CHECKS, CHECK_DESCRIPTIONS, runWatchdog, withMute, withoutMute } = require("../server/agents/watchdog");
 const { MARKET_LANGUAGE, REVIEW_SCHEMA, analyseEmailHtml, buildReviewInput, finalizeReview } = require("../server/agents/email-check");
 const { copenhagen, describeBrief, rollOver, runBriefTick, sanitizeLocal } = require("../server/agents/morning-brief");
-const { asanaGet, collectAsanaPages, createAsanaTask } = require("../server/lib/asana");
+const { asanaGet, collectAsanaPages, createAsanaTask, readMyTasks } = require("../server/lib/asana");
 const { resolveObjectiveGroup } = require("../server/meta/budget-allocation");
 const { buildMarketEntries, familyKeyForCampaign } = require("../server/klaviyo/subject-line-history");
 const surveyStore = require("../server/survey/survey-store");
@@ -450,6 +450,11 @@ module.exports = async (req, res) => {
           languages: MARKET_LANGUAGE,
           store: getHistoricalStoreProfile()
         });
+      }
+      if (action === "my_tasks") {
+        if (!config.asanaAccessToken) return sendJson(res, 503, { error: "Asana is not set up here." });
+        const mine = await readMyTasks(config);
+        return sendJson(res, 200, { ok: true, ...mine, tasks: mine.tasks.map(({ notes, ...task }) => ({ ...task, notes: notes.slice(0, 200) })) });
       }
       if (action === "watchdog") return sendJson(res, 200, { ok: true, watchdog: describeWatchdog(await readAgentWatchdog().catch(() => null)) });
       if (action === "email_checks") return sendJson(res, 200, { ok: true, checks: (await readChecks()).map(summaryRecord) });
