@@ -75,6 +75,6 @@ test("privacy must be private or left out", async () => {
 test("the routes exist: asana_project_read (GET) and asana_task_move (POST)", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "api", "campaign", "brain.js"), "utf8");
   assert.match(source, /action === "asana_project_read"/);
-  assert.match(source, /new Set([[^]]*"asana_project_read"[^]]*]).has(action)/, "the GET allow-list lets asana_project_read through");
+  assert.match(source, /new Set\(\[[^\]]*"asana_project_read"[^\]]*\]\)\.has\(action\)/, "the GET allow-list lets asana_project_read through");
   assert.match(source, /requestedAction === "asana_task_move"/);
 });
