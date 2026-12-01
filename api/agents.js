@@ -28,6 +28,7 @@
 //   POST run_start         - { id, kind: task|prompt, taskGid, taskName, taskUrl, what, note, prompt, sig } queue a run
 //   POST run_answer        - { id, answer, sig } answer a run's question; it is queued again to resume
 //   POST run_cancel        - { id }   POST run_close - { id } (the user has looked at the result)
+//   POST run_takeover      - { id } stop the agent if working, let go of the task; answers the chat link to open
 //   POST runner_poll / runner_claim / runner_progress / runner_done - the PC runner (scripts/agent-runner.js)
 //   POST runner_orphans / runner_recover - on start, the runner queues again the runs it was stopped in the middle of
 //
@@ -488,7 +489,10 @@ async function markAgentTaskDone(config, { taskGid, comment }) {
   const workspaceGid = String(me?.workspaces?.[0]?.gid || "");
   const task = { gid, assigneeGid: String(raw?.assignee?.gid || "") };
   const text = String(comment || "").trim();
-  if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}` });
+  // The run working on this task right now is the one handing it back; its conversation can be taken over from here.
+  const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
+  const working = (index?.runs || []).find((entry) => entry.taskGid === gid && entry.status === "running");
+  if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}${working ? `\n\n${runs.takeOverLine(working.id)}` : ""}` });
   await setAgentState(config, gid, "done");
   return { gid, name: String(raw?.name || ""), url: String(raw?.permalink_url || ""), tag: dayPlan.AGENT_DONE_TAG };
 }
@@ -514,8 +518,9 @@ async function agentTagGids(config) {
   return doc;
 }
 
+// state null takes every agent tag off (the user took the task over in a chat).
 async function setAgentState(config, taskGid, state) {
-  if (!config.asanaAccessToken || !/^\d+$/.test(String(taskGid || "")) || !runs.AGENT_TAGS[state]) return;
+  if (!config.asanaAccessToken || !/^\d+$/.test(String(taskGid || "")) || (state !== null && !runs.AGENT_TAGS[state])) return;
   const { gids, meGid } = await agentTagGids(config);
   const raw = await asanaGet(config, `/tasks/${taskGid}`, { opt_fields: "gid,assignee.gid,tags.gid" });
   const task = { gid: String(taskGid), assigneeGid: String(raw?.assignee?.gid || "") };
@@ -523,11 +528,11 @@ async function setAgentState(config, taskGid, state) {
   for (const [other, gid] of Object.entries(gids)) {
     if (other !== state && has.has(gid)) await tagMyTask(config, { task, meGid, tagGid: gid, remove: true });
   }
-  if (!has.has(gids[state])) await tagMyTask(config, { task, meGid, tagGid: gids[state] });
+  if (state && !has.has(gids[state])) await tagMyTask(config, { task, meGid, tagGid: gids[state] });
 }
 
-// A failed tag write never fails the run's own step.
-const syncRunTag = (config, run) => (run?.taskGid ? setAgentState(config, run.taskGid, runs.tagStateFor(run.status)).catch(() => null) : null);
+// A failed tag write never fails the run's own step. A run the user took over lets go of the task.
+const syncRunTag = (config, run) => (run?.taskGid ? setAgentState(config, run.taskGid, run.takenOverAt ? null : runs.tagStateFor(run.status)).catch(() => null) : null);
 
 // With config, the run's Asana task gets the tag for its new state (queued, working, waiting, done, or back to can).
 async function saveRun(run, config = null) {
@@ -617,8 +622,8 @@ async function tellAsana(config, run) {
   ]);
   const task = { gid: run.taskGid, assigneeGid: String(raw?.assignee?.gid || "") };
   const text = run.status === "waiting"
-    ? `🤖 Agenten spørger: ${run.question?.text || ""}${(run.question?.options || []).length ? `\n\n${run.question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}\n\nSvar med en kommentar her${(run.question?.options || []).length ? ` (fx "1")` : ""}, så fortsætter den.`
-    : `🤖 Agenten kunne ikke gøre den færdig: ${String(run.error || "").slice(0, 600)}\n\nSkriv en ny kommentar, der starter med "Agent:", for at prøve igen.`;
+    ? `🤖 Agenten spørger: ${run.question?.text || ""}${(run.question?.options || []).length ? `\n\n${run.question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}\n\nSvar med en kommentar her${(run.question?.options || []).length ? ` (fx "1")` : ""}, så fortsætter den.\n\n${runs.takeOverLine(run.id)}`
+    : `🤖 Agenten kunne ikke gøre den færdig: ${String(run.error || "").slice(0, 600)}\n\nSkriv en ny kommentar, der starter med "Agent:", for at prøve igen.${run.turns ? `\n\n${runs.takeOverLine(run.id)}` : ""}`;
   await commentOnMyTask(config, { task, meGid: String(me?.gid || ""), text });
 }
 
@@ -667,6 +672,15 @@ async function handleControlPost(action, body, config, now = new Date()) {
     await saveRun(next, config);
     return [200, { ok: true, run: runs.describeRun(next) }];
   }
+  // The user continues the conversation in a chat of their own: a working agent is stopped first, and the agent lets go
+  // of the task. The page opens the conversation (runs.chatLink) once the run no longer reads running.
+  if (action === "run_takeover") {
+    const run = await readRun(body.id);
+    if (run.status === "running") await writeAgentDoc(cancelPath(run.id), { at: now.toISOString(), takeover: true });
+    const next = runs.takeOverRun(run, { now });
+    await saveRun(next, config);
+    return [200, { ok: true, run: runs.describeRun(next), link: runs.chatLink(next) }];
+  }
   if (action === "run_close") {
     const next = runs.closeRun(await readRun(body.id), { now });
     await saveRun(next, config);
@@ -693,7 +707,7 @@ async function handleControlPost(action, body, config, now = new Date()) {
   }
   if (action === "runner_progress") {
     const run = await readRun(body.id);
-    const next = runs.addProgress(run, body.lines, { now, costUsd: body.costUsd });
+    const next = runs.addProgress(run, body.lines, { now, costUsd: body.costUsd, sessionId: body.sessionId });
     if (next !== run) await writeAgentDoc(runs.runPath(run.id), next);
     const cancel = Boolean(await readAgentDoc(cancelPath(run.id)).catch(() => null));
     return [200, { ok: true, cancel }];

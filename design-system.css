@@ -6518,6 +6518,20 @@ body[data-workspace="agents"] .subnav-button.active .wp-nav-icon {
   margin-top: var(--wp-space-2);
 }
 
+/* Opened from an agent's Asana comment (#tag-over/<run id>): the one thing on the page to do. */
+.agents-takeover {
+  padding: var(--wp-space-4);
+  margin-bottom: var(--wp-space-4);
+  border: 1px solid var(--wp-brand-border);
+  border-radius: var(--wp-radius-lg, 8px);
+  background: var(--wp-brand-surface);
+}
+
+.agents-takeover code {
+  font-size: 0.92em;
+  word-break: break-all;
+}
+
 .agents-run-prompt {
   display: grid;
   gap: var(--wp-space-2);

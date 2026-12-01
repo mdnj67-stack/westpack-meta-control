@@ -170,3 +170,35 @@ test("a runner stopped mid-run puts its own runs back in the queue on its next s
   const main = src.slice(src.indexOf("async function main"));
   assert.ok(main.indexOf("recoverOrphans(key)") > 0 && main.indexOf("recoverOrphans(key)") < main.indexOf("for (;;)"), "before the first poll");
 });
+
+test("the user can take a run over in a chat: a working agent is stopped first, and the agent lets go of the task", () => {
+  const running = runs.addProgress(runs.claimRun(start().run, { now: at(1), host: "PC" }), ["Bash: x"], { now: at(2), sessionId: ID2 });
+  assert.equal(runs.conversationId(running), ID2, "the conversation the turn writes to, known from Claude's first event");
+  assert.equal(runs.chatLink(running), `vscode://anthropic.claude-code/open?session=${ID2}`);
+  assert.equal(runs.conversationId(start().run), ID, "the first turn's conversation is the run id");
+
+  const asked = runs.takeOverRun(running, { now: at(3) });
+  assert.equal(asked.status, "running", "a working agent is stopped by the runner, not overwritten");
+  assert.equal(asked.cancelRequested, true);
+  assert.ok(asked.takenOverAt);
+  const stopped = runs.finishTurn(asked, { status: "cancelled" }, { now: at(4) });
+  assert.equal(stopped.status, "cancelled");
+  assert.ok(stopped.takenOverAt, "the take-over survives the end of the turn");
+
+  const waiting = runs.finishTurn(runs.claimRun(start().run, { now: at(1) }), { status: "waiting", question: { text: "A eller B?", options: ["A", "B"] } }, { now: at(2) });
+  const taken = runs.takeOverRun(waiting, { now: at(3) });
+  assert.equal(taken.status, "cancelled");
+  assert.equal(taken.question, null, "an Asana comment can no longer answer it");
+  const review = runs.finishTurn(runs.claimRun(start().run, { now: at(1) }), { status: "review", text: "Færdig" }, { now: at(2) });
+  assert.equal(runs.takeOverRun(review, { now: at(3) }).status, "done");
+  assert.ok(runs.upsertIndex(null, taken).runs[0].takenOverAt, "the index says so too");
+  assert.match(runs.takeOverLine(ID), /^Tag over i en chat: https:\/\/project-4fcxa\.vercel\.app\/#tag-over\/0f8fad5b-/);
+
+  const route = fs.readFileSync(path.join(__dirname, "..", "api", "agents.js"), "utf8");
+  assert.match(route, /run\.takenOverAt \? null : runs\.tagStateFor\(run\.status\)/, "a task taken over carries no agent tag, so a later comment does not start the agent again");
+  assert.match(route, /if \(run\.status === "running"\) await writeAgentDoc\(cancelPath\(run\.id\), \{ at: now\.toISOString\(\), takeover: true \}\);/);
+  const page = fs.readFileSync(path.join(__dirname, "..", "src", "agents.js"), "utf8");
+  assert.match(page, /if \(!run\.turns\) return "";/, "no link where the agent never started a conversation");
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  assert.ok(app.includes(String.raw`/^#tag-over\/([0-9a-f-]{36})$/i`), "the Asana link opens the Kontrolrum on the run");
+});

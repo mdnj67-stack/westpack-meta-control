@@ -183,10 +183,12 @@ function claimRun(run, { now = new Date(), host = "" } = {}) {
   return next;
 }
 
-function addProgress(run, lines = [], { now = new Date(), costUsd } = {}) {
+function addProgress(run, lines = [], { now = new Date(), costUsd, sessionId = "" } = {}) {
   if (!run || run.status !== "running") return run;
   const stamped = (Array.isArray(lines) ? lines : []).map((line) => clip(line, 400)).filter(Boolean).map((text) => ({ at: now.toISOString(), text }));
   const next = { ...run, progress: [...(run.progress || []), ...stamped].slice(-MAX_PROGRESS) };
+  // The conversation the turn is writing to, known from Claude's first event: taking over mid-turn opens that one.
+  if (validId(sessionId)) next.sessionId = String(sessionId).toLowerCase();
   // The turn's cost so far; costUsd holds the finished turns.
   if (Number.isFinite(Number(costUsd))) next.turnCostUsd = Number(costUsd);
   return touch(next, now);
@@ -247,6 +249,32 @@ function expireStale(run, { now = new Date() } = {}) {
   return touch({ ...run, status: "failed", error: "The PC agent stopped reporting (the PC may have slept or restarted). Start it again." }, now);
 }
 
+// Taking over (the user, 1/12: "hvis noget lige pludselig udvikler sig, kan man så tage den over i en chat ligesom vi har
+// nu fra Asana opgaven?"). Every run is a Claude Code conversation on the PC, and the Claude Code extension in VS Code
+// opens a conversation by its id (`vscode://anthropic.claude-code/open?session=<id>`, the extension's own URI handler).
+// The agent's comments in Asana carry a link to biblen (#tag-over/<run id>); there one click stops the agent if it is
+// still working and opens the conversation with everything it has done. The agent then lets go of the task: its state
+// tag comes off, so a later comment on the task does not start it again behind the user's back.
+const BIBLEN_URL = "https://project-4fcxa.vercel.app";
+
+function conversationId(run) {
+  return validId(run?.sessionId) ? String(run.sessionId).toLowerCase() : String(run?.id || "");
+}
+
+const chatLink = (run) => `vscode://anthropic.claude-code/open?session=${conversationId(run)}`;
+const takeOverUrl = (id) => `${BIBLEN_URL}/#tag-over/${id}`;
+const takeOverLine = (id) => `Tag over i en chat: ${takeOverUrl(id)}`;
+
+function takeOverRun(run, { now = new Date() } = {}) {
+  if (!run) return run;
+  const at = now.toISOString();
+  const taken = { ...run, takenOverAt: run.takenOverAt || at };
+  if (run.status === "running") return touch({ ...taken, cancelRequested: true }, now); // the runner stops Claude first
+  if (run.status === "queued" || run.status === "waiting") return touch({ ...taken, status: "cancelled", resume: null, question: null, endedAt: at }, now);
+  if (run.status === "review") return touch({ ...taken, status: "done", seenAt: at }, now);
+  return touch(taken, now);
+}
+
 // The runner was stopped while Claude worked on a run (a restart, a log-off, a crash), so the run still reads "running"
 // with nobody on it. On its next start the runner puts its own such runs back in the queue - resumed in the same
 // conversation when Claude had saved one (`resumable`), else started again - rather than leaving them for expireStale.
@@ -269,7 +297,7 @@ function recoverRun(run, { host = "", resumable = false, sig = "" } = {}, { now 
 // på en specifik opgave"), so it carries when the run started and ended, not only its status.
 function indexEntry(run) {
   const ended = ["review", "done", "failed", "cancelled"].includes(run.status) ? run.endedAt || run.updatedAt : "";
-  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, taskUrl: run.taskUrl || "", status: run.status, createdAt: run.createdAt, startedAt: run.startedAt || "", endedAt: ended, updatedAt: run.updatedAt, turns: run.turns || 0 };
+  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, taskUrl: run.taskUrl || "", status: run.status, createdAt: run.createdAt, startedAt: run.startedAt || "", endedAt: ended, updatedAt: run.updatedAt, turns: run.turns || 0, conversation: conversationId(run), takenOverAt: run.takenOverAt || "" };
 }
 
 function upsertIndex(index, run) {
@@ -297,7 +325,7 @@ function runnerState(heartbeat, { now = new Date() } = {}) {
 function describeRun(run) {
   if (!run) return null;
   const { sig, resume, ...rest } = run;
-  return { ...rest, resuming: Boolean(resume), progress: (run.progress || []).slice(-30) };
+  return { ...rest, resuming: Boolean(resume), conversation: conversationId(run), progress: (run.progress || []).slice(-30) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -403,6 +431,11 @@ module.exports = {
   progressLines,
   recoverRun,
   RESTART_TEXT,
+  chatLink,
+  conversationId,
+  takeOverLine,
+  takeOverRun,
+  takeOverUrl,
   runPath,
   runnerState,
   sign,

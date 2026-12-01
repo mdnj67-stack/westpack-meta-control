@@ -135,13 +135,14 @@ function runClaude(job) {
     let pending = [];
     let result = null;
     let cost;
+    let sessionNow = "";
     let stderr = "";
     const flush = async () => {
       if (!pending.length && cost === undefined) return;
       const lines = pending;
       pending = [];
       try {
-        const answer = await request("runner_progress", { id: job.id, lines, costUsd: cost });
+        const answer = await request("runner_progress", { id: job.id, lines, costUsd: cost, sessionId: sessionNow });
         if (answer.cancel && current && !current.cancelled) {
           current.cancelled = true;
           log(`run ${job.id}: cancelled from biblen`);
@@ -170,6 +171,8 @@ function runClaude(job) {
         } catch {
           continue;
         }
+        // The conversation this turn writes to, so the user can take it over while it works.
+        if (!sessionNow && event.session_id) sessionNow = String(event.session_id);
         pending.push(...runs.progressLines(event));
         if (event.type === "result") {
           result = event;

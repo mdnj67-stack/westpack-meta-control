@@ -28,6 +28,11 @@ const state = {
   promptDraft: "",
   taskNotes: {},
   answerDrafts: {},
+  // Taking a run over in a chat: the run the Asana link (#tag-over/<id>) opened on, and runs being stopped for it.
+  focusRunId: "",
+  focusRun: null,
+  focusError: "",
+  takingOver: {},
   watchdog: null,
   watchdogError: "",
   running: false,
@@ -698,10 +703,92 @@ function renderKey() {
     </div></div>`;
 }
 
+// Every run is a Claude Code conversation on the PC, which the Claude Code extension in VS Code opens by its id. A
+// working agent is stopped first (Claude must not write to the conversation while the user does); otherwise the link
+// opens at once, and the click also tells biblen, so the agent lets go of the task.
+function chatLink(run) {
+  return `vscode://anthropic.claude-code/open?session=${encodeURIComponent(run.conversation || run.id)}`;
+}
+
+function takeOverControl(run, { big = false } = {}) {
+  if (!run.turns) return ""; // never ran: there is no conversation to open
+  const size = big ? "" : " is-sm";
+  if (run.status === "running" || state.takingOver[run.id] === "stopping") {
+    return state.takingOver[run.id] === "stopping"
+      ? `<span class="agents-item-meta">Stopper agenten …</span>`
+      : `<button class="wp-button${big ? "" : " is-secondary"}${size}" type="button" data-agents-run-takeover="${escapeHtml(run.id)}">${big ? "Stop agenten og tag over" : "Tag over i chat"}</button>`;
+  }
+  return `<a class="wp-button${big ? "" : " is-secondary"}${size}" href="${escapeHtml(chatLink(run))}" data-agents-run-takeover-open="${escapeHtml(run.id)}">${big ? "Åbn samtalen i VS Code" : "Tag over i chat"}</a>`;
+}
+
+function renderTakeOver() {
+  if (!state.focusRunId) return "";
+  const run = (state.control?.runs || []).find((item) => item.id === state.focusRunId && item.turns !== undefined && item.conversation) || state.focusRun;
+  const close = `<button class="wp-button is-ghost is-sm" type="button" data-agents-action="takeover-close">Luk</button>`;
+  if (!run) return `<section class="wp-section agents-takeover"><p class="agents-item-meta">${state.focusError ? `Kørslen kunne ikke hentes: ${escapeHtml(state.focusError)}` : "Henter kørslen …"}</p>${state.focusError ? close : ""}</section>`;
+  const conversation = run.conversation || run.id;
+  const note = !run.turns
+    ? "Agenten nåede ikke at gå i gang, så der er ingen samtale at tage over."
+    : run.status === "running"
+      ? "Agenten arbejder på den lige nu. Ét klik stopper den, så åbner du samtalen med alt, den har lavet."
+      : run.takenOverAt
+        ? "Du har taget den over. Åbn samtalen igen, når du vil."
+        : "Ét klik åbner samtalen i Claude Code i VS Code med alt, agenten har lavet og læst. Agenten slipper opgaven, så den ikke arbejder videre bag dig.";
+  return `
+    <section class="wp-section agents-takeover">
+      <div class="wp-section-header"><div><h3 class="wp-section-title">Tag over i en chat</h3><p class="wp-section-description"><strong>${escapeHtml(run.title || "")}</strong> · ${badge(RUN_STATUS, run.status)}</p></div>${close}</div>
+      <p class="agents-item-detail">${note}</p>
+      <div class="agents-run-actions">${takeOverControl(run, { big: true })}</div>
+      ${run.turns ? `<p class="agents-item-meta">Åbner VS Code ikke? Kør <code>claude --resume ${escapeHtml(conversation)}</code> i en terminal i westpack-meta-control.</p>` : ""}
+    </section>`;
+}
+
+async function takeOverRun(id) {
+  state.takingOver[id] = "stopping";
+  renderControl();
+  try {
+    await callAgents("run_takeover", { method: "POST", body: { id } });
+    // The runner stops Claude on its next report (a few seconds); the conversation is opened only after that.
+    for (let i = 0; i < 30; i += 1) {
+      const { run } = await callAgents("run", { query: { id } });
+      state.focusRun = run;
+      if (run.status !== "running") break;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  delete state.takingOver[id];
+  await loadControl();
+}
+
+async function loadFocusRun() {
+  if (!state.focusRunId) return;
+  // Opened from Asana before logging in, this first read is refused; the control view reads it again after login.
+  try {
+    const { run } = await callAgents("run", { query: { id: state.focusRunId } });
+    state.focusRun = run;
+    state.focusError = "";
+  } catch (error) {
+    state.focusRun = null;
+    state.focusError = /401|log ?in|auth/i.test(String(error.message)) ? "" : error.message;
+  }
+  if (state.view === "control" && !controlEditing()) renderControl();
+}
+
+// Opened from the link in an agent's Asana comment (#tag-over/<run id>).
+export function focusAgentRun(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ""))) return;
+  state.focusRunId = String(id).toLowerCase();
+  state.focusRun = null;
+  loadFocusRun();
+}
+
 function renderRunCard(run) {
   const status = badge(RUN_STATUS, run.status);
   const head = `<div class="agents-item-head">${status}<strong>${run.taskUrl ? externalLink(run.taskUrl, run.title) : escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt || run.createdAt))}</span></div>`;
-  const stop = ["queued", "running", "waiting"].includes(run.status) ? `<button class="wp-button is-ghost is-sm" type="button" data-agents-run-cancel="${escapeHtml(run.id)}">Stop</button>` : "";
+  const stop = `${["queued", "running", "waiting"].includes(run.status) ? `<button class="wp-button is-ghost is-sm" type="button" data-agents-run-cancel="${escapeHtml(run.id)}">Stop</button>` : ""}${takeOverControl(run)}`;
   let body = "";
   if (run.status === "running" || run.status === "queued") {
     const lines = (run.progress || []).slice(-8);
@@ -747,6 +834,7 @@ function renderControl() {
   const canStart = Boolean(state.agentKey);
   node.innerHTML = `
     ${state.controlError ? `<div class="wp-alert is-danger"><div><strong>Seneste handling fejlede</strong>${escapeHtml(state.controlError)}</div></div>` : ""}
+    ${renderTakeOver()}
     <div class="agents-control-runner">${renderRunner(view.runner)}</div>
     ${renderKey()}
     ${active.length || review.length ? `
@@ -777,7 +865,7 @@ function renderControl() {
       </div>
     </section>
     ${renderPlan({ compact: true })}
-    ${finished.length ? `<details class="agents-plan-group"><summary>Tidligere kørsler (${finished.length})</summary><ul class="agents-items">${finished.map((run) => `<li class="agents-item"><div class="agents-item-head">${badge(RUN_STATUS, run.status)}<strong>${escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt))}</span></div></li>`).join("")}</ul></details>` : ""}`;
+    ${finished.length ? `<details class="agents-plan-group"><summary>Tidligere kørsler (${finished.length})</summary><ul class="agents-items">${finished.map((run) => `<li class="agents-item"><div class="agents-item-head">${badge(RUN_STATUS, run.status)}<strong>${escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt))}</span>${takeOverControl(run)}</div></li>`).join("")}</ul></details>` : ""}`;
 }
 
 async function loadControl() {
@@ -931,6 +1019,25 @@ function handleControlClick(target) {
     const run = (state.control?.runs || []).find((item) => item.id === id);
     const option = answer.dataset.agentsOption;
     answerRun(id, option !== undefined ? run?.question?.options?.[Number(option)] : state.answerDrafts[id]);
+    return true;
+  }
+  const takeOver = target.closest("[data-agents-run-takeover]");
+  if (takeOver) {
+    takeOverRun(takeOver.dataset.agentsRunTakeover);
+    return true;
+  }
+  // The link itself opens VS Code (a real click, so the browser allows it); biblen is told alongside, so the agent lets
+  // go of the task.
+  const takeOverOpen = target.closest("[data-agents-run-takeover-open]");
+  if (takeOverOpen) {
+    controlPost("run_takeover", { id: takeOverOpen.dataset.agentsRunTakeoverOpen });
+    return true;
+  }
+  if (target.closest('[data-agents-action="takeover-close"]')) {
+    state.focusRunId = "";
+    state.focusRun = null;
+    if (/^#tag-over\//.test(window.location.hash)) history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    renderControl();
     return true;
   }
   const cancel = target.closest("[data-agents-run-cancel]");
@@ -1547,6 +1654,7 @@ export function showAgentsView(view = "overview") {
     state.agentKey = readAgentKey();
     renderControl();
     loadControl();
+    if (state.focusRunId && !state.focusRun) loadFocusRun();
   } else if (state.view === "brief") {
     renderBrief();
     loadBrief();
