@@ -392,7 +392,9 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
   Navision, Outlook, the local kits - with `--permission-mode auto` (never bypass), `--max-budget-usd` (25 by default)
   and `RUNNER_RULES` appended. A task run is the agent-opgaver skill on that one task. Progress (stream-json) goes to
   `runner_progress` every 5 s; logs in `tmp/agent-runner/`. One run at a time; 60 min cap; a run the runner stops
-  reporting on is failed after 75 min. Asleep PC = runs wait in the queue.
+  reporting on is failed after 75 min. Asleep PC = runs wait in the queue. A runner stopped mid-run (restart, log-off,
+  crash) queues its own runs again on its next start (`runner_orphans` / `runner_recover`), resuming the same
+  conversation with a fixed text it signs with the PC key; a run recovered twice fails instead.
 - **Questions:** Claude ends a turn with `[[spørgsmål]]{"text","options"}[[/spørgsmål]]`; the run shows "Venter på dig"
   with the options and a text box; the answer queues it again and the runner resumes the same conversation
   (`--session-id` = run id on the first turn, `--resume` with the latest session id after).
