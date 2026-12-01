@@ -12,13 +12,15 @@ const config = {
   asanaCreativesProjectGid: "333"
 };
 
-function stubFetch(taskProjects) {
+// The owner of the token is user 5. A task assigned to 5 is the user's own; anyone else's needs the user's approval.
+function stubFetch(taskProjects, assigneeGid = "5") {
   const calls = [];
   const original = global.fetch;
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), method: options.method || "GET", body: options.body });
     if ((options.method || "GET") === "GET") {
-      return new Response(JSON.stringify({ data: { gid: "9", name: "Gift bags", projects: taskProjects.map((gid) => ({ gid })) } }), { status: 200 });
+      if (String(url).includes("/users/me")) return new Response(JSON.stringify({ data: { gid: "5" } }), { status: 200 });
+      return new Response(JSON.stringify({ data: { gid: "9", name: "Gift bags", projects: taskProjects.map((gid) => ({ gid })), assignee: assigneeGid ? { gid: assigneeGid, name: assigneeGid === "5" ? "Mads" : "Rikke Designer" } : null, permalink_url: "https://app.asana.com/0/0/9" } }), { status: 200 });
     }
     return new Response(JSON.stringify({ data: { gid: "77", created_at: "2026-11-02T12:00:00.000Z" } }), { status: 201 });
   };
@@ -67,4 +69,40 @@ test("the route dispatches asana_comment before the OpenAI check, behind the ses
   const comment = source.indexOf('requestedAction === "asana_comment"');
   const openAi = source.indexOf("Missing OpenAI API key.");
   assert.ok(auth > 0 && comment > auth && openAi > comment);
+});
+
+test("a colleague's task is refused without the user's approval, and nothing is written", async () => {
+  const stub = stubFetch(["333"], "8");
+  try {
+    await assert.rejects(addAsanaTaskComment(config, "9", "Hej Rikke!"), (error) => {
+      assert.equal(error.statusCode, 403);
+      assert.equal(error.code, "needs_approval");
+      assert.deepEqual(error.task, { gid: "9", name: "Gift bags", url: "https://app.asana.com/0/0/9", assigneeName: "Rikke Designer" });
+      return true;
+    });
+    assert.equal(stub.calls.filter((call) => call.method === "POST").length, 0);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a card assigned to no one counts as someone else's task too", async () => {
+  const stub = stubFetch(["333"], "");
+  try {
+    await assert.rejects(addAsanaTaskComment(config, "9", "hello"), (error) => error.code === "needs_approval");
+    assert.equal(stub.calls.filter((call) => call.method === "POST").length, 0);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("with the user's approval the comment on a colleague's task is posted", async () => {
+  const stub = stubFetch(["333"], "8");
+  try {
+    const result = await addAsanaTaskComment(config, "9", "Godkendt tekst", { approved: true });
+    assert.equal(result.gid, "77");
+    assert.equal(stub.calls.filter((call) => call.method === "POST").length, 1);
+  } finally {
+    stub.restore();
+  }
 });

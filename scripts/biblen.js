@@ -36,9 +36,12 @@ async function main() {
   const cookie = (typeof login.headers.getSetCookie === "function" ? login.headers.getSetCookie() : []).map((value) => value.split(";")[0]).join("; ");
   let body;
   if (method === "POST") body = bodyArg && bodyArg.startsWith("@") ? fs.readFileSync(bodyArg.slice(1), "utf8") : bodyArg || "{}";
+  // A run started by the Kontrolrum runner says so (WESTPACK_AGENT_RUN): biblen then keeps what would reach a colleague -
+  // a comment on their task, a request for them - for the user's approval instead of doing it (comment-approval.js).
+  const agentRun = String(process.env.WESTPACK_AGENT_RUN || "").trim();
   const response = await fetch(`${BASE}${route}`, {
     method,
-    headers: { Cookie: cookie, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
+    headers: { Cookie: cookie, ...(agentRun ? { "x-westpack-agent-run": agentRun } : {}), ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
     ...(method === "POST" ? { body } : {})
   });
   const text = await response.text();
@@ -47,7 +50,8 @@ async function main() {
     output = JSON.stringify(JSON.parse(text), null, 1);
   } catch {}
   console.log(output);
-  if (!response.ok) process.exitCode = 1;
+  if (!response.ok || response.status === 202) process.exitCode = response.ok ? 0 : 1;
+  if (response.status === 202) console.error("NOT POSTED - waiting for the user's approval in biblen (see message).");
 }
 
 main().catch((error) => {

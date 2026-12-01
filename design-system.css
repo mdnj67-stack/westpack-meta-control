@@ -6532,6 +6532,20 @@ body[data-workspace="agents"] .subnav-button.active .wp-nav-icon {
   word-break: break-all;
 }
 
+/* Comments an agent proposed for a colleague's task: nothing is sent until the user presses Send. */
+.agents-proposals {
+  padding: var(--wp-space-4);
+  margin-bottom: var(--wp-space-4);
+  border: 1px solid var(--wp-brand-border);
+  border-radius: var(--wp-radius-lg, 8px);
+  background: var(--wp-brand-surface);
+}
+
+.agents-proposals .wp-textarea {
+  width: 100%;
+  margin-top: var(--wp-space-2);
+}
+
 .agents-run-prompt {
   display: grid;
   gap: var(--wp-space-2);

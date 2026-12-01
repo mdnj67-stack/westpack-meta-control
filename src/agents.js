@@ -33,6 +33,9 @@ const state = {
   focusRun: null,
   focusError: "",
   takingOver: {},
+  // Comments an agent proposed for a colleague's task: the user's edits before sending, and the one being sent.
+  commentDrafts: {},
+  commentBusy: "",
   watchdog: null,
   watchdogError: "",
   running: false,
@@ -721,6 +724,44 @@ function takeOverControl(run, { big = false } = {}) {
   return `<a class="wp-button${big ? "" : " is-secondary"}${size}" href="${escapeHtml(chatLink(run))}" data-agents-run-takeover-open="${escapeHtml(run.id)}">${big ? "Åbn samtalen i VS Code" : "Tag over i chat"}</a>`;
 }
 
+// An agent never writes on a colleague's task; what it would have said waits here for the user (comment-approval.js).
+function renderProposals() {
+  const pending = state.control?.proposals?.pending || [];
+  if (!pending.length) return "";
+  return `
+    <section class="wp-section agents-proposals" id="agents-proposals">
+      <div class="wp-section-header"><div><h3 class="wp-section-title">Venter på din godkendelse</h3><p class="wp-section-description">En agent skriver aldrig selv på en kollegas opgave. Det, den ville skrive, står her; intet er sendt, før du trykker Send.</p></div></div>
+      <ul class="agents-items">${pending.map((item) => {
+        const busy = state.commentBusy === item.id;
+        const draft = state.commentDrafts[item.id] ?? item.text;
+        return `
+        <li class="agents-item">
+          <div class="agents-item-head"><strong>Til ${escapeHtml(item.assigneeName || "en kollega")} på ${item.taskUrl ? externalLink(item.taskUrl, item.taskName || "opgaven") : escapeHtml(item.taskName || "opgaven")}</strong><span class="agents-when">${escapeHtml(formatAgo(item.updatedAt))}</span></div>
+          ${item.runTitle ? `<p class="agents-item-meta">Foreslået af agenten på «${escapeHtml(item.runTitle)}»</p>` : ""}
+          <textarea class="wp-textarea" rows="${Math.min(12, Math.max(3, draft.split(/\n/).length + 1))}" data-agents-comment-draft="${escapeHtml(item.id)}"${busy ? " disabled" : ""}>${escapeHtml(draft)}</textarea>
+          <div class="agents-run-actions">
+            <button class="wp-button is-sm" type="button" data-agents-comment-send="${escapeHtml(item.id)}"${busy ? " disabled" : ""}>${busy ? "Sender …" : `Send til ${escapeHtml((item.assigneeName || "kollegaen").split(" ")[0])}`}</button>
+            <button class="wp-button is-ghost is-sm" type="button" data-agents-comment-drop="${escapeHtml(item.id)}"${busy ? " disabled" : ""}>Send ikke</button>
+          </div>
+        </li>`;
+      }).join("")}</ul>
+    </section>`;
+}
+
+async function decideComment(action, id) {
+  state.commentBusy = id;
+  renderControl();
+  try {
+    await callAgents(action, { method: "POST", body: action === "comment_approve" ? { id, text: state.commentDrafts[id] } : { id } });
+    delete state.commentDrafts[id];
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  state.commentBusy = "";
+  await loadControl();
+}
+
 function renderTakeOver() {
   if (!state.focusRunId) return "";
   const run = (state.control?.runs || []).find((item) => item.id === state.focusRunId && item.turns !== undefined && item.conversation) || state.focusRun;
@@ -834,6 +875,7 @@ function renderControl() {
   const canStart = Boolean(state.agentKey);
   node.innerHTML = `
     ${state.controlError ? `<div class="wp-alert is-danger"><div><strong>Seneste handling fejlede</strong>${escapeHtml(state.controlError)}</div></div>` : ""}
+    ${renderProposals()}
     ${renderTakeOver()}
     <div class="agents-control-runner">${renderRunner(view.runner)}</div>
     ${renderKey()}
@@ -1021,6 +1063,16 @@ function handleControlClick(target) {
     answerRun(id, option !== undefined ? run?.question?.options?.[Number(option)] : state.answerDrafts[id]);
     return true;
   }
+  const sendComment = target.closest("[data-agents-comment-send]");
+  if (sendComment) {
+    decideComment("comment_approve", sendComment.dataset.agentsCommentSend);
+    return true;
+  }
+  const dropComment = target.closest("[data-agents-comment-drop]");
+  if (dropComment) {
+    decideComment("comment_drop", dropComment.dataset.agentsCommentDrop);
+    return true;
+  }
   const takeOver = target.closest("[data-agents-run-takeover]");
   if (takeOver) {
     takeOverRun(takeOver.dataset.agentsRunTakeover);
@@ -1067,6 +1119,11 @@ function handleControlInput(target) {
   const note = target.closest("[data-agents-task-note]");
   if (note) {
     state.taskNotes[note.dataset.agentsTaskNote] = note.value;
+    return true;
+  }
+  const commentDraft = target.closest("[data-agents-comment-draft]");
+  if (commentDraft) {
+    state.commentDrafts[commentDraft.dataset.agentsCommentDraft] = commentDraft.value;
     return true;
   }
   const draft = target.closest("[data-agents-answer-draft]");

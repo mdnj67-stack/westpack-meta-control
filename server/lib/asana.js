@@ -304,9 +304,14 @@ async function getAsanaTaskComments(config, taskGid) {
 // The one write this module makes: a comment on a task in one of the projects the app is configured for
 // (campaign, content, Meta Creatives). A task anywhere else in the workspace is refused, so the route
 // cannot be used to post into boards the dashboard has no business in.
+//
+// A task that is not the token owner's own - a colleague's, or a card assigned to no one - is refused unless the user
+// approved this exact text (2026-12-01, the user: "Vi må aldrig kommentere på andre folks opgaver uden jeg har
+// godkendt"). The refusal carries code "needs_approval" and the task, so the route can keep it as a proposal for the
+// user instead (server/agents/comment-approval.js).
 const MAX_COMMENT_CHARS = 4000;
 
-async function addAsanaTaskComment(config, taskGid, text) {
+async function addAsanaTaskComment(config, taskGid, text, { approved = false } = {}) {
   const normalizedTaskGid = String(taskGid || "").trim();
   const body = String(text || "").trim();
   if (!/^\d+$/.test(normalizedTaskGid)) {
@@ -320,10 +325,23 @@ async function addAsanaTaskComment(config, taskGid, text) {
     throw error;
   }
   const allowed = new Set(Object.keys(ASANA_PROJECT_KINDS).map((kind) => resolveAsanaProjectGid(config, kind).projectGid).filter(Boolean));
-  const task = await asanaGet(config, `/tasks/${normalizedTaskGid}`, { opt_fields: "gid,name,projects.gid" });
+  const [task, me] = await Promise.all([
+    asanaGet(config, `/tasks/${normalizedTaskGid}`, { opt_fields: "gid,name,projects.gid,assignee.gid,assignee.name,permalink_url" }),
+    asanaGet(config, "/users/me", { opt_fields: "gid" })
+  ]);
   if (!(task?.projects || []).some((project) => allowed.has(String(project?.gid || "")))) {
     const error = new Error("The task is not in a project this app works with.");
     error.statusCode = 403;
+    throw error;
+  }
+  const assigneeGid = String(task?.assignee?.gid || "");
+  const mine = Boolean(assigneeGid) && assigneeGid === String(me?.gid || "");
+  if (!mine && approved !== true) {
+    const assigneeName = String(task?.assignee?.name || "");
+    const error = new Error(`«${String(task?.name || normalizedTaskGid)}» is ${assigneeName ? `${assigneeName}'s` : "not the user's own"} task. A comment there needs the user's approval of this exact text first.`);
+    error.statusCode = 403;
+    error.code = "needs_approval";
+    error.task = { gid: normalizedTaskGid, name: String(task?.name || ""), url: String(task?.permalink_url || ""), assigneeName };
     throw error;
   }
   const response = await fetchWithTimeout(`${ASANA_API_BASE_URL}/tasks/${normalizedTaskGid}/stories`, {
@@ -859,7 +877,9 @@ async function createAsanaContentRequest(config, { name, notes, dueOn, section =
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const ATTACHMENT_TYPES = new Set(["video/mp4", "video/quicktime", "image/jpeg", "image/png", "application/pdf"]);
 
-async function attachFileToAsanaTask(config, { taskGid, fileName, contentType, buffer } = {}) {
+// mineOnly (an agent run): only on the token owner's own task - a file on a colleague's task waits for the user, as a
+// comment does.
+async function attachFileToAsanaTask(config, { taskGid, fileName, contentType, buffer, mineOnly = false } = {}) {
   const normalizedTaskGid = String(taskGid || "").trim();
   const name = String(fileName || "").trim();
   const type = String(contentType || "").split(";")[0].trim().toLowerCase();
@@ -870,8 +890,12 @@ async function attachFileToAsanaTask(config, { taskGid, fileName, contentType, b
   if (!Buffer.isBuffer(buffer) || !buffer.length) refuse("The file is empty.");
   if (buffer.length > MAX_ATTACHMENT_BYTES) refuse(`The file can be at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB.`, 413);
   const allowed = new Set(Object.keys(ASANA_PROJECT_KINDS).map((kind) => resolveAsanaProjectGid(config, kind).projectGid).filter(Boolean));
-  const task = await asanaGet(config, `/tasks/${normalizedTaskGid}`, { opt_fields: "gid,name,projects.gid" });
+  const [task, me] = await Promise.all([
+    asanaGet(config, `/tasks/${normalizedTaskGid}`, { opt_fields: "gid,name,projects.gid,assignee.gid" }),
+    mineOnly ? asanaGet(config, "/users/me", { opt_fields: "gid" }) : null
+  ]);
   if (!(task?.projects || []).some((project) => allowed.has(String(project?.gid || "")))) refuse("The task is not in a project this app works with.", 403);
+  if (mineOnly && (!task?.assignee?.gid || String(task.assignee.gid) !== String(me?.gid || ""))) refuse("An agent attaches files only to the user's own tasks. Put the file in your hand-back; the user decides whether it goes to a colleague.", 403);
   const form = new FormData();
   form.append("parent", normalizedTaskGid);
   form.append("file", new Blob([buffer], { type }), name);

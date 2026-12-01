@@ -9,7 +9,7 @@ import {
   loadCanvaLocalizer
 } from "./src/canva-localizer.js?v=20260921-canvalocalizer1";
 import { initSubjectLines, loadSubjectLines } from "./src/klaviyo-subject-lines.js?v=20261028-subjectlines6";
-import { focusAgentRun, initAgents, refreshAgentsBadge, showAgentsView } from "./src/agents.js?v=20261201-takeover1";
+import { focusAgentRun, initAgents, refreshAgentsBadge, showAgentsView } from "./src/agents.js?v=20261201-approve1";
 import { initSignupLab, showSignupLabView, signupLabViewFromHash, leaveSignupLab } from "./src/signup-lab.js?v=20261030-signuplab1";
 import { loadKlaviyoSignupForms } from "./src/klaviyo-signup-forms.js?v=20261030-signupforms1";
 import { loadCustomerSurvey } from "./src/customer-survey.js?v=20261113-survey1";
@@ -13347,7 +13347,12 @@ function attachEvents() {
 
   // An agent's Asana comments link to #tag-over/<run id>: the Kontrolrum opens on that run, so the user can take its
   // conversation over in a chat of their own (src/agents.js, renderTakeOver).
+  // #godkend (from an agent's hand-back) opens the Kontrolrum on the comments waiting for the user's approval.
   const openTakeOver = (hash) => {
+    if (/^#godkend$/i.test(hash || "")) {
+      appState.agentsView = "control";
+      return true;
+    }
     const match = /^#tag-over\/([0-9a-f-]{36})$/i.exec(hash || "");
     if (!match) return false;
     appState.agentsView = "control";

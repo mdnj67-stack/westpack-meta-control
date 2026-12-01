@@ -41,7 +41,9 @@ const {
   normalizeMetaFromMasterResult,
   extractMasterVisualUrls
 } = require("../../server/campaign/meta-from-master");
-const { readHistoricalIntelligence } = require("../../server/meta/historical-store");
+const historicalStore = require("../../server/meta/historical-store");
+const { readHistoricalIntelligence } = historicalStore;
+const commentApproval = require("../../server/agents/comment-approval");
 const { buildMetaIntelligencePromptBlock } = require("../../server/meta/historical-intelligence");
 const {
   buildMetaCreativeReviewPrompt,
@@ -311,17 +313,44 @@ module.exports = async (req, res) => {
 
   // Feedback on a creative or content task, e.g. why a design was not used in an ad. Named in the query so
   // it is dispatched before the OpenAI check below, which it does not need.
+  //
+  // On someone else's task the user approves first (server/agents/comment-approval.js). In a chat that is
+  // `approvedByUser: true`, sent only after the user approved this exact text there. From an agent run that flag does
+  // not count: the comment is kept as a proposal the user sends or drops in the Kontrolrum (202, posted: false).
+  const agentRun = commentApproval.agentRunOf(req);
   if (requestedAction === "asana_comment") {
     if (!config.asanaAccessToken) {
       sendJson(res, 503, { ok: false, error: "ASANA_ACCESS_TOKEN is not configured." });
       return;
     }
+    let input = null;
     try {
-      const input = await readJsonBody(req);
-      sendJson(res, 200, { ok: true, comment: await addAsanaTaskComment(config, input?.taskGid, input?.text) });
+      input = await readJsonBody(req);
+      const approved = !agentRun && input?.approvedByUser === true;
+      sendJson(res, 200, { ok: true, comment: await addAsanaTaskComment(config, input?.taskGid, input?.text, { approved }) });
     } catch (error) {
-      sendJson(res, Number(error?.statusCode) || 502, { ok: false, error: error?.message || "Could not comment in Asana." });
+      if (error?.code === "needs_approval" && agentRun) {
+        try {
+          const run = agentRun === "agent" ? null : await historicalStore.readAgentDoc(`agents/runs/${agentRun}.json`).catch(() => null);
+          const stored = await commentApproval.readProposals(historicalStore);
+          const out = commentApproval.addProposal(stored, { task: error.task, text: input?.text, runId: agentRun === "agent" ? "" : agentRun, runTitle: run?.title || "" });
+          if (out.error) throw Object.assign(new Error(out.error), { statusCode: 400 });
+          await commentApproval.writeProposals(historicalStore, out.doc);
+          sendJson(res, 202, { ok: true, posted: false, pending: true, proposal: out.proposal, message: commentApproval.proposedMessage(out.proposal) });
+        } catch (storeError) {
+          sendJson(res, Number(storeError?.statusCode) || 502, { ok: false, posted: false, error: `Not posted, and the proposal could not be saved: ${storeError?.message || storeError}` });
+        }
+        return;
+      }
+      sendJson(res, Number(error?.statusCode) || 502, { ok: false, code: error?.code || undefined, error: error?.message || "Could not comment in Asana." });
     }
+    return;
+  }
+
+  // What reaches a colleague is the user's to start, never an agent run's: a content request assigned to someone, a card
+  // whose template hands subtasks to others, a project with members. The agent describes it in its hand-back instead.
+  if (agentRun && ["asana_content_request", "asana_task_from_template", "asana_project_build"].includes(requestedAction)) {
+    sendJson(res, 403, { ok: false, error: "An agent run cannot do this: it reaches colleagues, and the user approves that first. Describe what you would create in your hand-back; the user does it, or approves it in a chat." });
     return;
   }
 
@@ -383,7 +412,7 @@ module.exports = async (req, res) => {
     }
     try {
       const buffer = await readRawBody(req, 4 * 1024 * 1024);
-      sendJson(res, 200, { ok: true, attachment: await attachFileToAsanaTask(config, { taskGid: req.query?.taskGid, fileName: req.query?.name, contentType: req.headers?.["content-type"], buffer }) });
+      sendJson(res, 200, { ok: true, attachment: await attachFileToAsanaTask(config, { taskGid: req.query?.taskGid, fileName: req.query?.name, contentType: req.headers?.["content-type"], buffer, mineOnly: Boolean(agentRun) }) });
     } catch (error) {
       sendJson(res, Number(error?.statusCode) || 502, { ok: false, error: error?.message || "Could not attach the file." });
     }

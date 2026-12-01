@@ -424,7 +424,17 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
   off; gids cached in `agents/tags.json`. The first look-up renamed the old "🤖 Agent" and "🤖 Agent: tjek" so tagged
   tasks kept their tag. All five start with 🤖, so any comment on such a task reaches the agent.
 - `scripts/biblen.js` is how agents call biblen (logs in itself). The first real run, before it existed, spent minutes
-  reading environment variables for a password.
+  reading environment variables for a password. In a run it also sends `x-westpack-agent-run: <run id>` (the runner
+  sets `WESTPACK_AGENT_RUN`), which is how biblen tells an agent from the user.
+- **Nothing reaches a colleague without the user's approval** (the user, 2026-12-01: "Vi må aldrig kommentere på andre
+  folks opgaver uden jeg har godkendt"). That morning a run reviewing a video posted "Hej Rikke! ..." on the designer's
+  own task although RUNNER_RULES already forbade it - so it is enforced in code, `server/agents/comment-approval.js`:
+  `addAsanaTaskComment` refuses a task not assigned to the token owner (a colleague's, or a card assigned to no one)
+  with code `needs_approval`. From an agent run the comment is kept as a proposal instead (202, `posted: false`, Blob
+  `agents/comment-proposals.json`, one per run and task); the Kontrolrum shows it first ("Venter på din godkendelse",
+  editable, Send / Send ikke -> `comment_approve` / `comment_drop`, both refused to an agent run), and the run's
+  hand-back or question on the user's task says a comment waits (`#godkend`). Content requests, cards from templates
+  and project builds are refused to agent runs outright, and attachments only go on the user's own tasks.
 - **Tested end to end 1/12** against production with the runner in the foreground: unsigned start refused by the API;
   wrong key and tampered text refused by the runner before Claude starts; a start from the real page (WebCrypto signature)
   answered in 5 s; a question round answered by a click and resumed in the same conversation; Stop ended a run 6 s after
@@ -1567,6 +1577,9 @@ Eight Asana writes, all dispatched before the OpenAI check and all acting as the
 workspace westpack.com):
 - `POST /api/campaign/brain?action=asana_comment` with `{ taskGid, text }` posts a comment on a task in one of those
   three projects and refuses any other task (403). Used to tell the designer why a creative was not taken into an ad.
+  **On a task that is not the token owner's own it also needs `approvedByUser: true`** (since 2026-12-01), which a chat
+  sends only after the user said yes to that exact text; without it the answer is 403 `needs_approval`. From an agent
+  run the flag does not count and the comment waits for the user in the Kontrolrum (see "Kontrolrum").
 - `POST /api/campaign/brain?action=asana_task_create` with `{ name, notes?, dueOn?: "YYYY-MM-DD", projectKind? }`
   (added 2026-11-09, the user: "Du har min fulde tilladelse") creates a to-do **always assigned to the token's owner**
   - in My Tasks, or in one of the three projects when `projectKind` is given. The caller cannot choose the assignee,

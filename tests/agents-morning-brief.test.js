@@ -332,7 +332,9 @@ test("the route: the cron needs the secret, and the only Asana write is a to-do 
   const route = read("api", "agents.js");
   assert.match(route, /if \(action === "brief_tick" && req\.method === "GET"\) \{\s*if \(!isAuthorizedCronRequest\(req, config\)\)/);
   assert.match(route, /createTask: asanaReady \? \(task\) => createAsanaTask\(config, task\)/);
-  assert.doesNotMatch(route, /createAsanaContentRequest|addAsanaTaskComment|createAsanaTaskFromTemplate/);
+  assert.doesNotMatch(route, /createAsanaContentRequest|createAsanaTaskFromTemplate/);
+  // The one comment that can reach a colleague is one the user pressed Send on (comment_approve, comment-approval.js).
+  assert.deepEqual(route.match(/addAsanaTaskComment\(config[^)]*\)/g), ["addAsanaTaskComment(config, pending.taskGid, text, { approved: true })"]);
   // createAsanaTask can assign to no one but the token's owner.
   assert.match(read("server", "lib", "asana.js"), /const data = \{ name: taskName, assignee: "me", workspace: workspaceGid \};/);
   // The model writing the brief is the strong one, as a background job.

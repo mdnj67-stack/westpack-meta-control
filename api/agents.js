@@ -31,10 +31,13 @@
 //   POST run_takeover      - { id } stop the agent if working, let go of the task; answers the chat link to open
 //   POST runner_poll / runner_claim / runner_progress / runner_done - the PC runner (scripts/agent-runner.js)
 //   POST runner_orphans / runner_recover - on start, the runner queues again the runs it was stopped in the middle of
+//   POST comment_approve   - { id, text? } send a comment an agent proposed for a colleague's task (the user only:
+//                            refused to a request from an agent run); POST comment_drop - { id } do not send it
 //
 // Read-only towards Meta, Klaviyo and the stores. Nothing here pauses, edits, creates or sends. The writes outside
 // this app are all in the Asana token owner's own My Tasks: the morning brief's to-dos, and the day plan's order,
-// dates and agent tag (server/agents/day-plan.js says what it never does).
+// dates and agent tag (server/agents/day-plan.js says what it never does). The one exception is comment_approve: a
+// comment on a colleague's task, posted only when the user presses Send on it (server/agents/comment-approval.js).
 
 const fs = require("fs");
 const path = require("path");
@@ -63,6 +66,7 @@ const { CHECKS, CHECK_DESCRIPTIONS, runWatchdog, withMute, withoutMute } = requi
 const { MARKET_LANGUAGE, REVIEW_SCHEMA, analyseEmailHtml, buildReviewInput, finalizeReview } = require("../server/agents/email-check");
 const { copenhagen, describeBrief, rollOver, runBriefTick, sanitizeLocal } = require("../server/agents/morning-brief");
 const {
+  addAsanaTaskComment,
   asanaGet,
   collectAsanaPages,
   commentOnMyTask,
@@ -78,6 +82,8 @@ const {
 const dayPlan = require("../server/agents/day-plan");
 const runs = require("../server/agents/agent-runs");
 const inbox = require("../server/agents/agent-inbox");
+const approval = require("../server/agents/comment-approval");
+const historicalStore = require("../server/meta/historical-store");
 const { resolveObjectiveGroup } = require("../server/meta/budget-allocation");
 const { buildMarketEntries, familyKeyForCampaign } = require("../server/klaviyo/subject-line-history");
 const surveyStore = require("../server/survey/survey-store");
@@ -492,7 +498,9 @@ async function markAgentTaskDone(config, { taskGid, comment }) {
   // The run working on this task right now is the one handing it back; its conversation can be taken over from here.
   const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
   const working = (index?.runs || []).find((entry) => entry.taskGid === gid && entry.status === "running");
-  if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}${working ? `\n\n${runs.takeOverLine(working.id)}` : ""}` });
+  // Comments it proposed for colleagues' tasks are named here, so the user sees them where they read the hand-back.
+  const proposed = working ? approval.handBackLine(approval.pendingForRun(await approval.readProposals(historicalStore), working.id)) : "";
+  if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}${proposed ? `\n\n${proposed}` : ""}${working ? `\n\n${runs.takeOverLine(working.id)}` : ""}` });
   await setAgentState(config, gid, "done");
   return { gid, name: String(raw?.name || ""), url: String(raw?.permalink_url || ""), tag: dayPlan.AGENT_DONE_TAG };
 }
@@ -621,17 +629,19 @@ async function tellAsana(config, run) {
     asanaGet(config, `/tasks/${run.taskGid}`, { opt_fields: "gid,assignee.gid" })
   ]);
   const task = { gid: run.taskGid, assigneeGid: String(raw?.assignee?.gid || "") };
+  const proposed = run.status === "waiting" ? approval.handBackLine(approval.pendingForRun(await approval.readProposals(historicalStore), run.id)) : "";
   const text = run.status === "waiting"
-    ? `🤖 Agenten spørger: ${run.question?.text || ""}${(run.question?.options || []).length ? `\n\n${run.question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}\n\nSvar med en kommentar her${(run.question?.options || []).length ? ` (fx "1")` : ""}, så fortsætter den.\n\n${runs.takeOverLine(run.id)}`
+    ? `🤖 Agenten spørger: ${run.question?.text || ""}${(run.question?.options || []).length ? `\n\n${run.question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}\n\nSvar med en kommentar her${(run.question?.options || []).length ? ` (fx "1")` : ""}, så fortsætter den.${proposed ? `\n\n${proposed}` : ""}\n\n${runs.takeOverLine(run.id)}`
     : `🤖 Agenten kunne ikke gøre den færdig: ${String(run.error || "").slice(0, 600)}\n\nSkriv en ny kommentar, der starter med "Agent:", for at prøve igen.${run.turns ? `\n\n${runs.takeOverLine(run.id)}` : ""}`;
   await commentOnMyTask(config, { task, meGid: String(me?.gid || ""), text });
 }
 
 async function describeControl(now = new Date()) {
-  const [index, heartbeat, planDoc] = await Promise.all([
+  const [index, heartbeat, planDoc, proposals] = await Promise.all([
     readAgentDoc(runs.INDEX_PATH).catch(() => null),
     readAgentDoc(runs.RUNNER_PATH).catch(() => null),
-    readAgentDayPlan().catch(() => null)
+    readAgentDayPlan().catch(() => null),
+    approval.readProposals(historicalStore)
   ]);
   const entries = index?.runs || [];
   // Full documents for what is going on or waiting to be looked at; the rest from the index.
@@ -647,8 +657,29 @@ async function describeControl(now = new Date()) {
   return {
     runner: runs.runnerState(heartbeat, { now }),
     runs: entries.slice(0, 40).map((entry) => byId.get(entry.id) || entry),
-    plan: dayPlan.describePlan(planDoc, now)
+    plan: dayPlan.describePlan(planDoc, now),
+    proposals: approval.describeProposals(proposals)
   };
+}
+
+// The user sends (as proposed, or as they edited it) or drops a comment an agent proposed for a colleague's task. Never
+// from an agent run: an agent cannot approve its own proposal.
+async function decideComment(action, body, config, agentRun, now = new Date()) {
+  if (agentRun) return [403, { error: "Only the user approves a comment on a colleague's task, from biblen. An agent run cannot." }];
+  const stored = await approval.readProposals(historicalStore);
+  const pending = approval.findPending(stored, body.id);
+  if (!pending) return [409, { error: "That comment is not waiting any more (sent, dropped or no longer kept).", proposals: approval.describeProposals(stored) }];
+  if (action === "comment_drop") {
+    const out = approval.decideProposal(stored, pending.id, { status: "dropped" }, { now });
+    await approval.writeProposals(historicalStore, out.doc);
+    return [200, { ok: true, proposal: out.proposal }];
+  }
+  if (!config.asanaAccessToken) return [503, { error: "Asana is not set up here." }];
+  const text = String(body.text ?? pending.text).trim() || pending.text;
+  const comment = await addAsanaTaskComment(config, pending.taskGid, text, { approved: true });
+  const out = approval.decideProposal(stored, pending.id, { status: "sent", text, commentGid: comment.gid }, { now });
+  await approval.writeProposals(historicalStore, out.doc);
+  return [200, { ok: true, proposal: out.proposal, comment }];
 }
 
 async function handleControlPost(action, body, config, now = new Date()) {
@@ -842,6 +873,10 @@ module.exports = async (req, res) => {
       return sendJson(res, 200, { ok: true, plan: dayPlan.describePlan(stored, now) });
     }
     if (action === "agent_task_done") return sendJson(res, 200, { ok: true, task: await markAgentTaskDone(config, body) });
+    if (action === "comment_approve" || action === "comment_drop") {
+      const [status, payload] = await decideComment(action, body, config, approval.agentRunOf(req));
+      return sendJson(res, status, payload);
+    }
     const control = await handleControlPost(action, body, config);
     if (control) return sendJson(res, control[0], control[1]);
     if (action === "brief_settings") {

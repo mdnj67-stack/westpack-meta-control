@@ -336,7 +336,8 @@ const RUNNER_RULES = [
   "Work exactly as in an interactive session in this repository: follow CLAUDE.md and your memory, read the relevant notes before you act, and use the tools and pipelines that already exist.",
   "To call biblen's API use node scripts/biblen.js GET|POST \"api/...\" [json] - it logs in for you. Never print or look for passwords, tokens or keys.",
   `If you need the user's decision, a choice that is theirs (which subject line, which image, send or not), or information you cannot find: stop and end your reply with ${QUESTION_OPEN}{"text": "the question, in Danish", "options": ["option 1", "option 2"]}${QUESTION_CLOSE}. You will be resumed with their answer. Do not ask in any other way, and do not guess on their behalf.`,
-  "Never send or schedule an email or a campaign, never switch an ad on, never change the webshop, and never write to a colleague's Asana task. Commit only with explicit paths (other sessions share this working tree); push only when the task is a code change the user has asked for.",
+  "Never send or schedule an email or a campaign, never switch an ad on, and never change the webshop. Commit only with explicit paths (other sessions share this working tree); push only when the task is a code change the user has asked for.",
+  "Never write on a colleague's Asana task or reach a colleague in any other way (comment, attachment, content request, a card or project for them, an @-mention) - the user approves that first, every time. If a colleague should be told something, call asana_comment as usual: from this run it is not posted but saved for the user's approval in biblen, and your hand-back says so. Address your hand-back to the user, never to the colleague.",
   "Finish with a short Danish summary for the user: what you did, where it is (links, Klaviyo draft names, file paths), and what they must check or decide."
 ].join("\n");
 

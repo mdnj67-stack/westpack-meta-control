@@ -33,6 +33,13 @@ Show the user the list: name, due date, what the agent would do. Unless they sai
 - The standing rules hold: ads are built PAUSED and never switched on; emails are drafts, never sent or scheduled;
   the webshop is never changed; no discounts, no double opt-in; choices that are the user's taste (which subject
   line, which image) are prepared as options, not made.
+- **Never write on a colleague's task, or reach a colleague in any other way, without the user's approval** (the user,
+  2026-12-01: "Vi må aldrig kommentere på andre folks opgaver uden jeg har godkendt" - an agent that morning posted "Hej
+  Rikke! ..." on the designer's own task). Findings for a colleague go in your hand-back to the user. If one should be
+  sent, call `POST /api/campaign/brain?action=asana_comment` as usual: from an agent run it answers 202 `posted: false`
+  and waits for the user in biblen's Kontrolrum (Send / Send ikke), and your hand-back names it. In an interactive chat,
+  show the user the exact text and send it with `approvedByUser: true` only after they said yes to it. Content requests,
+  cards from templates, projects with members and attachments on colleagues' tasks are refused to agent runs outright.
 - Work one task at a time and tell the user as each finishes.
 
 ## 3. Hand it back
