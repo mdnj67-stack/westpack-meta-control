@@ -104,6 +104,10 @@ function fakeAsana({ projects = [], failFirstTask = false } = {}) {
       state.tasks.splice(to, 0, task);
       return ok({});
     }
+    if (method === "GET" && /^\/projects\/\d+$/.test(route)) {
+      const project = state.projects.find((item) => item.gid === route.split("/")[2]);
+      return ok({ gid: project.gid, name: project.name, owner: { gid: project.owner }, permalink_url: `https://app.asana.com/0/${project.gid}`, team: { gid: project.team, name: "Team " + project.team } });
+    }
     throw new Error(`Unexpected ${method} ${route}`);
   };
   return { state, restore: () => { global.fetch = original; } };
@@ -253,4 +257,28 @@ test("the route is dispatched behind the session check and before the OpenAI che
   const build = source.indexOf('requestedAction === "asana_project_build"');
   const openAi = source.indexOf("Missing OpenAI API key.");
   assert.ok(auth > 0 && build > auth && build < openAi);
+});
+
+test("a project named by its GID is found after a rename or a move, and gets the card without a second project", async () => {
+  const asana = fakeAsana({ projects: [{ gid: "800", name: "Email automation 2.0", team: "502", owner: OWNER }] });
+  try {
+    const result = await buildAsanaProject(config, { projectGid: "800", sections: [{ name: "Data og integrationer", tasks: [{ name: "GDPR-flowsene sletter også kunder" }] }] });
+    assert.equal(result.project.created, false);
+    assert.equal(result.project.gid, "800");
+    assert.equal(asana.state.writes.some((write) => write.route === "/projects"), false, "no second project");
+    assert.deepEqual(cardsIn(asana.state, "Data og integrationer"), ["GDPR-flowsene sletter også kunder"]);
+  } finally {
+    asana.restore();
+  }
+});
+
+test("a project named by its GID that someone else owns is refused, with nothing written", async () => {
+  const asana = fakeAsana({ projects: [{ gid: "801", name: "Theirs", team: "500", owner: OUTSIDER }] });
+  try {
+    await assert.rejects(buildAsanaProject(config, { projectGid: "801", sections: [{ name: "X", tasks: [{ name: "Y" }] }] }), (error) => error.statusCode === 403);
+    assert.equal(asana.state.writes.length, 0);
+    assert.throws(() => normalizeProjectOutline({ projectGid: "abc", sections: [{ name: "X" }] }), (error) => error.statusCode === 400);
+  } finally {
+    asana.restore();
+  }
 });

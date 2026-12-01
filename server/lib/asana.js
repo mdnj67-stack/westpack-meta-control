@@ -1186,16 +1186,19 @@ function toAsanaHtmlWithMentions(text, allowedGids) {
   });
 }
 
-function normalizeProjectOutline({ name, notes, team, members = [], view = "board", color = "", sections = [] } = {}) {
+function normalizeProjectOutline({ name, notes, team, members = [], view = "board", color = "", sections = [], projectGid } = {}) {
   const refuse = (message) => { const error = new Error(message); error.statusCode = 400; throw error; };
   const projectName = String(name || "").trim();
   const projectNotes = String(notes || "").trim();
   const teamRef = String(team || "").trim();
   const projectView = String(view || "board").trim().toLowerCase();
   const projectColor = String(color || "").trim().toLowerCase();
-  if (!projectName || projectName.length > MAX_PROJECT_NAME_CHARS) refuse(`A project name needs between 1 and ${MAX_PROJECT_NAME_CHARS} characters.`);
+  const existingGid = String(projectGid || "").trim();
+  if (existingGid && !/^\d+$/.test(existingGid)) refuse("projectGid must be an Asana project GID.");
+  // With projectGid the project already exists: it is found by its GID, so its name and team are not needed.
+  if (!existingGid && (!projectName || projectName.length > MAX_PROJECT_NAME_CHARS)) refuse(`A project name needs between 1 and ${MAX_PROJECT_NAME_CHARS} characters.`);
   if (projectNotes.length > MAX_TASK_NOTES_CHARS) refuse(`Project notes can be at most ${MAX_TASK_NOTES_CHARS} characters.`);
-  if (!teamRef) refuse("Name the team the project belongs to (its name or GID).");
+  if (!existingGid && !teamRef) refuse("Name the team the project belongs to (its name or GID).");
   if (!PROJECT_VIEWS.has(projectView)) refuse(`view must be one of ${[...PROJECT_VIEWS].join(", ")}.`);
   if (projectColor && !PROJECT_COLORS.has(projectColor)) refuse(`color must be one of ${[...PROJECT_COLORS].join(", ")}.`);
   const memberGids = [...new Set((Array.isArray(members) ? members : []).map((gid) => String(gid || "").trim()).filter(Boolean))];
@@ -1222,7 +1225,7 @@ function normalizeProjectOutline({ name, notes, team, members = [], view = "boar
     return { name: sectionName, tasks };
   });
   if (taskCount > MAX_PROJECT_TASKS) refuse(`A project can be built with at most ${MAX_PROJECT_TASKS} cards at a time.`);
-  return { name: projectName, notes: projectNotes, team: teamRef, members: memberGids, view: projectView, color: projectColor, sections: outline };
+  return { name: projectName, notes: projectNotes, team: teamRef, members: memberGids, view: projectView, color: projectColor, sections: outline, projectGid: existingGid };
 }
 
 async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs = PROJECT_BUILD_BUDGET_MS } = {}) {
@@ -1233,10 +1236,20 @@ async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs 
   const profile = await getAsanaConnectionProfile(config);
   const workspaceGid = profile.workspaces?.[0]?.gid || "";
   if (!workspaceGid || !profile.gid) refuse("The Asana token has no workspace.", 503);
-  const teams = await collectAsanaPages(config, `/users/${profile.gid}/teams`, { organization: workspaceGid, opt_fields: "gid,name" }, 2);
-  const team = teams.find((item) => String(item?.gid || "") === outline.team)
-    || teams.find((item) => String(item?.name || "").trim().toLowerCase() === outline.team.toLowerCase());
-  if (!team) refuse(`"${outline.team}" is not one of ${profile.name || "the token owner"}'s teams. Teams: ${teams.map((item) => item.name).join(", ")}.`, 403);
+  // An existing project named by GID: found however it has been renamed or moved since it was built. (1/12: a card for
+  // a board renamed in Asana was sent by its old name, and the name match built a second, empty project.)
+  let byGid = null;
+  if (outline.projectGid) {
+    byGid = await asanaGet(config, `/projects/${outline.projectGid}`, { opt_fields: "gid,name,owner.gid,permalink_url,team.gid,team.name" });
+    if (String(byGid?.owner?.gid || "") !== profile.gid) refuse("Cards can only be added to a project you own.", 403);
+  }
+  let team = byGid ? { gid: String(byGid?.team?.gid || ""), name: String(byGid?.team?.name || "") } : null;
+  if (!byGid) {
+    const teams = await collectAsanaPages(config, `/users/${profile.gid}/teams`, { organization: workspaceGid, opt_fields: "gid,name" }, 2);
+    team = teams.find((item) => String(item?.gid || "") === outline.team)
+      || teams.find((item) => String(item?.name || "").trim().toLowerCase() === outline.team.toLowerCase());
+    if (!team) refuse(`"${outline.team}" is not one of ${profile.name || "the token owner"}'s teams. Teams: ${teams.map((item) => item.name).join(", ")}.`, 403);
+  }
 
   const people = {};
   for (const gid of outline.members.filter((gid) => gid !== profile.gid)) {
@@ -1250,7 +1263,7 @@ async function buildAsanaProject(config, input = {}, { now = Date.now, budgetMs 
   const projectHtml = `<body>${toAsanaHtmlWithMentions(outline.notes, mentionable)}</body>`;
   const taskHtml = outline.sections.map((section) => section.tasks.map((task) => `<body>${toAsanaHtmlWithMentions(task.notes, mentionable)}</body>`));
 
-  const sameName = (await collectAsanaPages(config, `/teams/${team.gid}/projects`, { archived: "false", opt_fields: "gid,name,owner.gid,permalink_url" }))
+  const sameName = byGid ? [byGid] : (await collectAsanaPages(config, `/teams/${team.gid}/projects`, { archived: "false", opt_fields: "gid,name,owner.gid,permalink_url" }))
     .filter((item) => String(item?.name || "").trim().toLowerCase() === outline.name.toLowerCase());
   if (sameName.length > 1) refuse(`The team already has ${sameName.length} projects named "${outline.name}". Choose another name.`, 409);
   if (sameName.length && String(sameName[0]?.owner?.gid || "") !== profile.gid) {

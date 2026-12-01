@@ -1614,6 +1614,9 @@ workspace westpack.com):
   project and columns and failed at the cards; the repeat call finished it and removed the empty "Untitled section"
   Asana puts in a new project. First use: "E-mail automation: Klaviyo, HubSpot og permissions" (1220950619656786,
   Marketing, Martin mpe@ as member). `tests/asana-project-build.test.js`.
+  **To add cards to an existing board, send `projectGid`** (the owner's own project; name and team are then not
+  needed). Matching by name breaks once someone renames or moves the board: on 1/12 a card sent under the board's old
+  name built a second, empty project in Marketing beside the renamed one.
 Asana's signed attachment URLs expire within the hour, so re-read a task right before downloading its files.
 
 The local `ASANA_ACCESS_TOKEN` in `.vercel.live.env` is expired, and `vercel env pull` returns
