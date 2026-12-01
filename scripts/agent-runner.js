@@ -1,0 +1,262 @@
+// The PC side of biblen's Kontrolrum (Agents -> Kontrolrum): picks up the runs the user starts there and runs Claude
+// Code on them in this repository, with CLAUDE.md, the memory, the skills and this machine's access (Navision, Outlook,
+// the local kits) - the "Claude motor" the user chose on 2026-12-01 over an OpenAI agent inside biblen.
+//
+// Every 15 seconds it tells biblen it is here (runner_poll) and gets the oldest queued run. A run is only run when the
+// browser that started it signed it with the key in ~/.westpack-agent-runner/key (biblen is behind one shared password;
+// the key is what makes a Start the user's own). Claude runs headless (-p) in auto permission mode - the same
+// classifier-guarded mode as an interactive session, never --dangerously-skip-permissions - with a budget cap. Its
+// progress streams to biblen; a question ends the turn and the run waits for the user's answer, then resumes the same
+// conversation. One run at a time.
+//
+//   node scripts/agent-runner.js            the loop (Task Scheduler starts it: scripts/register-agent-runner.ps1)
+//   node scripts/agent-runner.js --key      prints this PC's key, made the first time, to paste into biblen once
+//   node scripts/agent-runner.js --once     one poll, for a test
+//
+// Logs: tmp/agent-runner/runner.log and tmp/agent-runner/runs/<id>.jsonl (Claude's raw stream). Both are gitignored.
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const { spawn, execFile } = require("child_process");
+
+const ROOT = path.resolve(__dirname, "..");
+process.chdir(ROOT);
+const { getConfig } = require("../server/lib/config");
+const runs = require("../server/agents/agent-runs");
+
+const VERSION = "1";
+const BASE = (process.env.AGENT_RUNNER_BASE || "https://project-4fcxa.vercel.app").replace(/\/+$/, "");
+const HOME_DIR = path.join(os.homedir(), ".westpack-agent-runner");
+const KEY_FILE = path.join(HOME_DIR, "key");
+const LOG_DIR = path.join(ROOT, "tmp", "agent-runner");
+const LOCK_FILE = path.join(LOG_DIR, "runner.lock");
+const CLAUDE = process.env.CLAUDE_BIN || path.join(os.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude");
+const BUDGET_USD = String(process.env.AGENT_RUNNER_BUDGET_USD || "25");
+const POLL_MS = 15000;
+const PROGRESS_MS = 5000;
+const MAX_RUN_MS = 60 * 60 * 1000;
+
+fs.mkdirSync(path.join(LOG_DIR, "runs"), { recursive: true });
+
+function log(line) {
+  const text = `${new Date().toISOString()} ${line}`;
+  fs.appendFileSync(path.join(LOG_DIR, "runner.log"), `${text}\n`);
+  if (process.stdout.isTTY) console.log(text);
+}
+
+function readKey() {
+  if (!fs.existsSync(KEY_FILE)) {
+    fs.mkdirSync(HOME_DIR, { recursive: true });
+    fs.writeFileSync(KEY_FILE, crypto.randomBytes(24).toString("base64url"), { mode: 0o600 });
+  }
+  return fs.readFileSync(KEY_FILE, "utf8").trim();
+}
+
+// One runner per PC: a second start (Task Scheduler repeats it) leaves while the first one lives.
+function takeLock() {
+  try {
+    const pid = Number(fs.readFileSync(LOCK_FILE, "utf8"));
+    if (pid && pid !== process.pid) {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {}
+    }
+  } catch {}
+  fs.writeFileSync(LOCK_FILE, String(process.pid));
+  return true;
+}
+
+let cookie = "";
+async function request(action, body) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (!cookie) await login();
+    const response = await fetch(`${BASE}/api/agents?action=${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(body || {})
+    });
+    if (response.status === 401) {
+      cookie = "";
+      continue;
+    }
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`${action} ${response.status}: ${json.error || ""}`);
+    return json;
+  }
+  throw new Error(`${action}: not logged in`);
+}
+
+async function login() {
+  const response = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: process.env.AUTH_PASSWORD || getConfig().authPassword })
+  });
+  if (response.status !== 200) throw new Error(`login ${response.status}`);
+  const set = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+  cookie = set.map((value) => value.split(";")[0]).join("; ");
+}
+
+function killTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === "win32") execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], () => {});
+  else child.kill("SIGTERM");
+}
+
+let current = null; // { id, child, cancelled }
+
+// One turn of Claude on a run: a fresh start, or a resume with the user's answer.
+function runClaude(job) {
+  return new Promise((resolve) => {
+    const resume = Boolean(job.resume);
+    const common = ["--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--max-budget-usd", BUDGET_USD, "--append-system-prompt", runs.RUNNER_RULES];
+    const args = resume
+      ? ["-p", `Brugerens svar: ${job.resume.answer}`, "--resume", job.sessionId || job.id, ...common]
+      : ["-p", runs.buildRunPrompt(job), "--session-id", job.id, ...common];
+    const child = spawn(CLAUDE, args, { cwd: ROOT, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WESTPACK_AGENT_RUN: job.id } });
+    current = { id: job.id, child, cancelled: false };
+    const raw = fs.createWriteStream(path.join(LOG_DIR, "runs", `${job.id}.jsonl`), { flags: "a" });
+    let buffer = "";
+    let pending = [];
+    let result = null;
+    let cost;
+    let stderr = "";
+    const flush = async () => {
+      if (!pending.length && cost === undefined) return;
+      const lines = pending;
+      pending = [];
+      try {
+        const answer = await request("runner_progress", { id: job.id, lines, costUsd: cost });
+        if (answer.cancel && current && !current.cancelled) {
+          current.cancelled = true;
+          log(`run ${job.id}: cancelled from biblen`);
+          killTree(child);
+        }
+      } catch (error) {
+        log(`progress ${job.id}: ${error.message}`);
+      }
+    };
+    const timer = setInterval(flush, PROGRESS_MS);
+    const limit = setTimeout(() => {
+      log(`run ${job.id}: over ${MAX_RUN_MS / 60000} minutes, stopped`);
+      killTree(child);
+    }, MAX_RUN_MS);
+    child.stdout.on("data", (chunk) => {
+      raw.write(chunk);
+      buffer += chunk.toString("utf8");
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) continue;
+        let event;
+        try {
+          event = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        pending.push(...runs.progressLines(event));
+        if (event.type === "result") {
+          result = event;
+          if (Number.isFinite(Number(event.total_cost_usd))) cost = Number(event.total_cost_usd);
+        }
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr = (stderr + chunk.toString("utf8")).slice(-4000);
+    });
+    child.on("close", async (code) => {
+      clearInterval(timer);
+      clearTimeout(limit);
+      raw.end();
+      await flush();
+      const cancelled = current?.cancelled;
+      current = null;
+      resolve({ code, result, stderr, cancelled, cost });
+    });
+    child.on("error", (error) => {
+      stderr += `\n${error.message}`;
+    });
+  });
+}
+
+async function handle(job, key) {
+  const resume = Boolean(job.resume);
+  const fields = resume
+    ? { id: job.id, kind: "answer", taskGid: "", text: job.resume.answer }
+    : { id: job.id, kind: job.kind, taskGid: job.taskGid, text: runs.startText(job) };
+  const signature = resume ? job.resume.sig : job.sig;
+  const claimed = await request("runner_claim", { id: job.id, host: os.hostname() }).catch((error) => ({ error }));
+  if (claimed.error) {
+    log(`claim ${job.id}: ${claimed.error.message}`);
+    return;
+  }
+  if (!runs.verify(key, fields, signature)) {
+    log(`run ${job.id}: signature does not match this PC's key - refused`);
+    await request("runner_done", { id: job.id, status: "failed", error: "Kørslen er ikke startet fra en browser, der er forbundet med denne PC's agent-nøgle, så den blev ikke kørt. Forbind browseren i Kontrolrummet og start den igen." });
+    return;
+  }
+  log(`run ${job.id}: ${resume ? "resuming" : "starting"} - ${job.title}`);
+  const outcome = await runClaude(job);
+  const text = String(outcome.result?.result || "");
+  const sessionId = outcome.result?.session_id || "";
+  let done;
+  if (outcome.cancelled) done = { status: "cancelled" };
+  else if (outcome.result && !outcome.result.is_error && text) {
+    const question = runs.parseQuestion(text);
+    done = question ? { status: "waiting", question: { text: question.text, options: question.options }, text: question.before } : { status: "review", text };
+  } else {
+    done = { status: "failed", error: text || outcome.stderr || `Claude stopped (exit ${outcome.code}).` };
+  }
+  await request("runner_done", { id: job.id, sessionId, costUsd: outcome.cost, ...done });
+  log(`run ${job.id}: ${done.status}${outcome.cost !== undefined ? ` ($${Number(outcome.cost).toFixed(2)})` : ""}`);
+}
+
+// The poll keeps running while a run works, so biblen sees the runner as here and busy, and a cancel arrives.
+let working = false;
+async function poll(key, { wait = false } = {}) {
+  const answer = await request("runner_poll", { host: os.hostname(), busy: working, currentId: current?.id || "", version: VERSION });
+  if (current && answer.cancel && !current.cancelled) {
+    current.cancelled = true;
+    killTree(current.child);
+  }
+  if (!working && answer.job) {
+    working = true;
+    const done = handle(answer.job, key).catch((error) => log(`run ${answer.job.id}: ${error.message}`)).finally(() => {
+      working = false;
+    });
+    if (wait) await done;
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const key = readKey();
+  if (args.includes("--key")) {
+    console.log(key);
+    return;
+  }
+  if (!fs.existsSync(CLAUDE)) throw new Error(`Claude Code was not found at ${CLAUDE} (set CLAUDE_BIN).`);
+  if (args.includes("--once")) {
+    await poll(key, { wait: true });
+    return;
+  }
+  if (!takeLock()) return;
+  log(`runner ${VERSION} started (pid ${process.pid}, ${BASE})`);
+  for (;;) {
+    try {
+      await poll(key);
+    } catch (error) {
+      log(`poll: ${error.message}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
+main().catch((error) => {
+  log(`fatal: ${error.message}`);
+  process.exit(1);
+});

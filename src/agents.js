@@ -20,6 +20,14 @@ const state = {
   planError: "",
   planRunning: false,
   planTimer: null,
+  control: null,
+  controlError: "",
+  controlTimer: null,
+  agentKey: "",
+  keyDraft: "",
+  promptDraft: "",
+  taskNotes: {},
+  answerDrafts: {},
   watchdog: null,
   watchdogError: "",
   running: false,
@@ -449,7 +457,7 @@ function renderBrief() {
       <h3 class="agents-brief-headline">${escapeHtml(brief.headline)}</h3>
       ${brief.day ? `<p class="agents-brief-day">${escapeHtml(brief.day)}</p>` : ""}
     </div>` : ""}
-    ${renderPlan()}
+    ${renderPlanPointer()}
     ${renderBriefStatus(view)}
     ${brief ? `
     <section class="wp-section">
@@ -520,6 +528,12 @@ function renderPlanList(tasks = [], { agent = false } = {}) {
     </li>`).join("")}</ul>`;
 }
 
+function renderPlanPointer() {
+  const view = state.plan;
+  const plan = view && !view.empty && !view.stale ? view.plan : null;
+  return `<div class="wp-alert is-info agents-plan-pointer"><div><strong>${plan ? escapeHtml(plan.headline || "Din dag er planlagt") : "Din dag"}</strong>Dagsplanen, agent-opgaverne og knapperne, der starter dem, ligger i Kontrolrummet.</div><button class="wp-button is-secondary is-sm" type="button" data-agents-go="control">Åbn Kontrolrum</button></div>`;
+}
+
 function renderPlan() {
   const view = state.plan;
   const plan = view && !view.empty && !view.stale ? view.plan : null;
@@ -554,6 +568,13 @@ function renderPlan() {
     </section>`;
 }
 
+// The plan shows in the Kontrolrum and (as a pointer) in the morning brief; whichever is open is redrawn.
+function renderPlanViews() {
+  if (state.control) state.control.plan = state.plan;
+  if (state.view === "brief") renderBrief();
+  if (state.view === "control" && !controlEditing()) renderControl();
+}
+
 function followPlan() {
   clearTimeout(state.planTimer);
   state.planTimer = null;
@@ -566,7 +587,7 @@ function followPlan() {
     } catch (error) {
       state.planError = error.message;
     }
-    if (state.view === "brief") renderBrief();
+    renderPlanViews();
     followPlan();
   }, BRIEF_POLL_MS);
 }
@@ -579,7 +600,7 @@ async function loadPlan() {
   } catch (error) {
     state.planError = error.message;
   }
-  if (state.view === "brief") renderBrief();
+  renderPlanViews();
   followPlan();
 }
 
@@ -587,7 +608,7 @@ async function runPlanNow() {
   if (state.planRunning) return;
   state.planRunning = true;
   state.planError = "";
-  renderBrief();
+  renderPlanViews();
   try {
     const payload = await callAgents("day_plan_run", { method: "POST", body: {} });
     state.plan = payload.plan;
@@ -595,7 +616,7 @@ async function runPlanNow() {
     state.planError = error.message;
   } finally {
     state.planRunning = false;
-    renderBrief();
+    renderPlanViews();
     followPlan();
   }
 }
@@ -608,7 +629,344 @@ async function setPlanSetting(applyToAsana) {
   } catch (error) {
     state.planError = error.message;
   }
-  renderBrief();
+  renderPlanViews();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kontrolrum: start agents on the user's PC and follow them (server/agents/agent-runs.js, scripts/agent-runner.js).
+// Biblen is the queue and the screen; the runner on the PC runs Claude Code. A run is signed in this browser with the
+// key the PC runner holds, so nobody else with the shared password can start an agent on the user's PC.
+
+const AGENT_KEY_STORAGE = "westpack-agent-key";
+const CONTROL_POLL_MS = 5000;
+const RUN_STATUS = {
+  queued: { label: "I kø", tone: "" },
+  running: { label: "Arbejder", tone: "is-info" },
+  waiting: { label: "Venter på dig", tone: "is-warning" },
+  review: { label: "Til tjek", tone: "is-success" },
+  done: { label: "Set", tone: "" },
+  failed: { label: "Fejlede", tone: "is-danger" },
+  cancelled: { label: "Stoppet", tone: "" }
+};
+
+function readAgentKey() {
+  try {
+    return localStorage.getItem(AGENT_KEY_STORAGE) || "";
+  } catch {
+    return "";
+  }
+}
+
+function saveAgentKey(value) {
+  try {
+    if (value) localStorage.setItem(AGENT_KEY_STORAGE, value);
+    else localStorage.removeItem(AGENT_KEY_STORAGE);
+  } catch {}
+  state.agentKey = value;
+}
+
+// The same text the runner checks (signingText in server/agents/agent-runs.js).
+async function signRun(fields) {
+  const key = state.agentKey;
+  if (!key) throw new Error("Forbind denne browser med PC-agenten først.");
+  const encoder = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const text = ["v1", fields.id, fields.kind, fields.taskGid || "", fields.text || ""].join("\n");
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(text));
+  return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function linkify(text) {
+  return escapeHtml(text).replace(/https?:\/\/[^\s<>"')\]]+/g, (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+}
+
+function renderRunner(runner) {
+  if (!runner) return "";
+  if (runner.online && runner.busy) return `<span class="wp-status is-info">PC-agenten arbejder</span><span class="wp-help">${escapeHtml(runner.host || "")}</span>`;
+  if (runner.online) return `<span class="wp-status is-success">PC-agenten er klar</span><span class="wp-help">${escapeHtml(runner.host || "")}, sidst set ${escapeHtml(formatAgo(runner.seenAt))}</span>`;
+  return `<span class="wp-status is-warning">PC-agenten er ikke forbundet</span><span class="wp-help">${runner.seenAt ? `Sidst set ${escapeHtml(formatAgo(runner.seenAt))}. ` : ""}Det du starter, venter i køen, til PC'en er tændt.</span>`;
+}
+
+function renderKey() {
+  if (state.agentKey) return `<p class="wp-help agents-control-key">Denne browser kan starte agenter på din PC. <button class="wp-button is-ghost is-sm" type="button" data-agents-action="forget-key">Glem nøglen</button></p>`;
+  return `
+    <div class="wp-alert is-info"><div>
+      <strong>Forbind denne browser med PC-agenten</strong>
+      Kør <code>powershell -ExecutionPolicy Bypass -File scripts\\register-agent-runner.ps1</code> på din PC én gang. Den starter agenten og kopierer nøglen til udklipsholderen. Sæt den ind her. Nøglen bliver i denne browser og på PC'en, aldrig på serveren, så kun du kan starte agenter.
+      <div class="agents-control-keyform"><input class="wp-input" type="password" autocomplete="off" placeholder="Agent-nøgle" data-agents-field-control="keyDraft" value="${escapeHtml(state.keyDraft || "")}"><button class="wp-button is-sm" type="button" data-agents-action="save-key">Forbind</button></div>
+    </div></div>`;
+}
+
+function renderRunCard(run) {
+  const status = badge(RUN_STATUS, run.status);
+  const head = `<div class="agents-item-head">${status}<strong>${run.taskUrl ? externalLink(run.taskUrl, run.title) : escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt || run.createdAt))}${(run.costUsd || run.turnCostUsd) ? ` · $${(Number(run.costUsd || 0) + Number(run.turnCostUsd || 0)).toFixed(2)}` : ""}</span></div>`;
+  const stop = ["queued", "running", "waiting"].includes(run.status) ? `<button class="wp-button is-ghost is-sm" type="button" data-agents-run-cancel="${escapeHtml(run.id)}">Stop</button>` : "";
+  let body = "";
+  if (run.status === "running" || run.status === "queued") {
+    const lines = (run.progress || []).slice(-8);
+    body = run.status === "queued"
+      ? `<p class="agents-item-meta">${run.resuming ? "Fortsætter med dit svar, når PC-agenten tager den." : "Starter, når PC-agenten tager den."}</p>`
+      : `<ul class="agents-run-progress">${lines.map((line) => `<li>${escapeHtml(line.text)}</li>`).join("") || "<li>Starter Claude …</li>"}</ul>`;
+  } else if (run.status === "waiting" && run.question) {
+    const draft = state.answerDrafts[run.id] || "";
+    body = `
+      ${run.question.before ? `<p class="agents-item-detail agents-run-text">${linkify(run.question.before)}</p>` : ""}
+      <div class="agents-run-question"><p><strong>${linkify(run.question.text)}</strong></p>
+        ${(run.question.options || []).length ? `<div class="agents-run-options">${run.question.options.map((option, index) => `<button class="wp-button is-secondary is-sm" type="button" data-agents-run-answer="${escapeHtml(run.id)}" data-agents-option="${index}">${escapeHtml(option)}</button>`).join("")}</div>` : ""}
+        <textarea class="wp-textarea" rows="2" placeholder="Eller skriv dit svar" data-agents-answer-draft="${escapeHtml(run.id)}">${escapeHtml(draft)}</textarea>
+        <button class="wp-button is-sm" type="button" data-agents-run-answer="${escapeHtml(run.id)}">Send svar</button>
+      </div>`;
+  } else if (run.status === "review" && run.result) {
+    body = `<div class="agents-item-detail agents-run-text">${linkify(run.result.text)}</div><div class="agents-run-actions"><button class="wp-button is-secondary is-sm" type="button" data-agents-run-close="${escapeHtml(run.id)}">Set - fjern fra listen</button></div>`;
+  } else if (run.status === "failed") {
+    body = `<p class="agents-item-detail wp-error">${linkify(run.error || "")}</p><div class="agents-run-actions"><button class="wp-button is-secondary is-sm" type="button" data-agents-run-retry="${escapeHtml(run.id)}">Start igen</button><button class="wp-button is-ghost is-sm" type="button" data-agents-run-close="${escapeHtml(run.id)}">Fjern</button></div>`;
+  }
+  return `<li class="agents-item agents-run is-${escapeHtml(run.status)}">${head}${body}${stop ? `<div class="agents-run-actions">${stop}</div>` : ""}</li>`;
+}
+
+function renderControl() {
+  const node = byId("agents-control");
+  if (!node) return;
+  const view = state.control;
+  if (state.controlError && !view) {
+    node.innerHTML = `<div class="wp-state is-error"><p class="wp-state-title">Kontrolrummet kunne ikke hentes</p><p class="wp-state-body">${escapeHtml(state.controlError)}</p></div>`;
+    return;
+  }
+  if (!view) {
+    node.innerHTML = '<div class="wp-loading"><span class="wp-spinner"></span> Henter</div>';
+    return;
+  }
+  const allRuns = view.runs || [];
+  const active = allRuns.filter((run) => ["queued", "running", "waiting"].includes(run.status));
+  const review = allRuns.filter((run) => run.status === "review" || run.status === "failed");
+  const finished = allRuns.filter((run) => ["done", "cancelled"].includes(run.status)).slice(0, 12);
+  const plan = view.plan && !view.plan.empty && !view.plan.stale ? view.plan.plan : null;
+  const busyTask = new Map(allRuns.filter((run) => run.kind === "task" && ["queued", "running", "waiting", "review"].includes(run.status)).map((run) => [run.taskGid, run]));
+  const ready = (plan?.agentTasks || []).filter((task) => !busyTask.has(task.gid));
+  const canStart = Boolean(state.agentKey);
+  node.innerHTML = `
+    ${state.controlError ? `<div class="wp-alert is-danger"><div><strong>Seneste handling fejlede</strong>${escapeHtml(state.controlError)}</div></div>` : ""}
+    <div class="agents-control-runner">${renderRunner(view.runner)}</div>
+    ${renderKey()}
+    ${active.length || review.length ? `
+    <section class="wp-section">
+      <div class="wp-section-header"><div><h3 class="wp-section-title">Agenterne</h3><p class="wp-section-description">Det, der kører, venter på dig eller er klar til dit tjek. En opgave fra Asana kommer også tilbage dér med “🤖 Agent: tjek”.</p></div></div>
+      <ul class="agents-items">${[...active, ...review].map(renderRunCard).join("")}</ul>
+    </section>` : ""}
+    <section class="wp-section">
+      <div class="wp-section-header">
+        <div><h3 class="wp-section-title">Klar til en agent</h3><p class="wp-section-description">Dagsplanens opgaver i dag og de næste dage, som en agent kan lave. Start én, eller dem alle; de kører én ad gangen på din PC.</p></div>
+        ${ready.length > 1 ? `<button class="wp-button is-sm" type="button" data-agents-action="start-all"${canStart ? "" : " disabled"}>Start alle (${ready.length})</button>` : ""}
+      </div>
+      ${ready.length ? `<ul class="agents-items">${ready.map((task) => `
+        <li class="agents-item">
+          <div class="agents-item-head">${badge(AGENT_FIT, task.agent)}<strong>${planTaskLink(task)}</strong>${task.due ? `<span class="agents-when">Frist ${escapeHtml(formatDay(task.due, SHORT_DAY))}</span>` : ""}</div>
+          ${task.agentWhat ? `<p class="agents-item-detail">${escapeHtml(task.agentWhat)}</p>` : ""}
+          <div class="agents-run-start">
+            <input class="wp-input" type="text" placeholder="Instruks til agenten (valgfri)" data-agents-task-note="${escapeHtml(task.gid)}" value="${escapeHtml(state.taskNotes[task.gid] || "")}">
+            <button class="wp-button is-sm" type="button" data-agents-task-start="${escapeHtml(task.gid)}"${canStart ? "" : " disabled"}>Start</button>
+          </div>
+        </li>`).join("")}</ul>` : `<div class="wp-state"><p class="wp-state-title">${plan ? "Ingen opgaver venter på en agent" : "Dagen er ikke planlagt endnu"}</p><p class="wp-state-body">${plan ? "Dagsplanen tagger opgaver, som en agent kan tage i dag eller de næste dage." : "Dagsplanen laves efter morgenbriefen, eller nu med Plan the day herunder."}</p></div>`}
+    </section>
+    <section class="wp-section">
+      <div class="wp-section-header"><div><h3 class="wp-section-title">Giv agenten en opgave</h3><p class="wp-section-description">Alt, du ville bede Claude om: en analyse, en status, en mail til versionering. Den har den samme viden og adgang som en session på din PC.</p></div></div>
+      <div class="agents-run-prompt">
+        <textarea class="wp-textarea" rows="3" placeholder="Fx: Lav dagens status, eller: Hvordan har W49 Sidste chance klaret sig i IT og SE?" data-agents-field-control="promptDraft">${escapeHtml(state.promptDraft || "")}</textarea>
+        <button class="wp-button" type="button" data-agents-action="start-prompt"${canStart ? "" : " disabled"}>Start agenten</button>
+      </div>
+    </section>
+    ${renderPlan()}
+    ${finished.length ? `<details class="agents-plan-group"><summary>Tidligere kørsler (${finished.length})</summary><ul class="agents-items">${finished.map((run) => `<li class="agents-item"><div class="agents-item-head">${badge(RUN_STATUS, run.status)}<strong>${escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt))}</span></div></li>`).join("")}</ul></details>` : ""}`;
+}
+
+async function loadControl() {
+  try {
+    const payload = await callAgents("control");
+    state.control = payload;
+    state.plan = payload.plan;
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  if (state.view === "control" && !controlEditing()) renderControl();
+  followControl();
+}
+
+// A redraw while the user types would throw away the cursor; the poll skips the redraw then.
+function controlEditing() {
+  const active = document.activeElement;
+  return Boolean(active && byId("agents-control")?.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName));
+}
+
+function followControl() {
+  clearTimeout(state.controlTimer);
+  state.controlTimer = null;
+  if (state.view !== "control") return;
+  state.controlTimer = setTimeout(loadControl, CONTROL_POLL_MS);
+}
+
+async function controlPost(action, body) {
+  try {
+    await callAgents(action, { method: "POST", body });
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  await loadControl();
+}
+
+async function startTaskRun(task, note = "") {
+  const id = crypto.randomUUID();
+  const sig = await signRun({ id, kind: "task", taskGid: task.gid, text: note });
+  await callAgents("run_start", { method: "POST", body: { id, kind: "task", taskGid: task.gid, taskName: task.name, taskUrl: task.url, what: task.agentWhat, note, sig } });
+}
+
+async function startTask(gid) {
+  const task = (state.control?.plan?.plan?.agentTasks || []).find((item) => item.gid === gid);
+  if (!task) return;
+  try {
+    await startTaskRun(task, state.taskNotes[gid] || "");
+    delete state.taskNotes[gid];
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  await loadControl();
+}
+
+async function startAllTasks() {
+  const runsNow = state.control?.runs || [];
+  const busy = new Set(runsNow.filter((run) => run.kind === "task" && ["queued", "running", "waiting", "review"].includes(run.status)).map((run) => run.taskGid));
+  try {
+    for (const task of state.control?.plan?.plan?.agentTasks || []) {
+      if (!busy.has(task.gid)) await startTaskRun(task, state.taskNotes[task.gid] || "");
+    }
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  await loadControl();
+}
+
+async function startPrompt(text) {
+  const prompt = String(text || "").trim();
+  if (prompt.length < 4) return;
+  try {
+    const id = crypto.randomUUID();
+    const sig = await signRun({ id, kind: "prompt", taskGid: "", text: prompt });
+    await callAgents("run_start", { method: "POST", body: { id, kind: "prompt", prompt, sig } });
+    state.promptDraft = "";
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  await loadControl();
+}
+
+async function retryRun(id) {
+  const run = (state.control?.runs || []).find((item) => item.id === id);
+  if (!run) return;
+  if (run.kind === "task") {
+    try {
+      await startTaskRun({ gid: run.taskGid, name: run.taskName, url: run.taskUrl, agentWhat: run.what }, run.note || "");
+      await callAgents("run_close", { method: "POST", body: { id } });
+      state.controlError = "";
+    } catch (error) {
+      state.controlError = error.message;
+    }
+    await loadControl();
+  } else {
+    await startPrompt(run.prompt);
+    await controlPost("run_close", { id });
+  }
+}
+
+async function answerRun(id, answer) {
+  const text = String(answer || "").trim();
+  if (!text) return;
+  try {
+    const sig = await signRun({ id, kind: "answer", taskGid: "", text });
+    await callAgents("run_answer", { method: "POST", body: { id, answer: text, sig } });
+    delete state.answerDrafts[id];
+    state.controlError = "";
+  } catch (error) {
+    state.controlError = error.message;
+  }
+  await loadControl();
+}
+
+function handleControlClick(target) {
+  if (target.closest('[data-agents-action="save-key"]')) {
+    const value = String(state.keyDraft || "").trim();
+    if (value.length >= 16) {
+      saveAgentKey(value);
+      state.keyDraft = "";
+    }
+    renderControl();
+    return true;
+  }
+  if (target.closest('[data-agents-action="forget-key"]')) {
+    saveAgentKey("");
+    renderControl();
+    return true;
+  }
+  if (target.closest('[data-agents-action="start-all"]')) {
+    startAllTasks();
+    return true;
+  }
+  if (target.closest('[data-agents-action="start-prompt"]')) {
+    startPrompt(state.promptDraft);
+    return true;
+  }
+  const start = target.closest("[data-agents-task-start]");
+  if (start) {
+    start.disabled = true;
+    startTask(start.dataset.agentsTaskStart);
+    return true;
+  }
+  const answer = target.closest("[data-agents-run-answer]");
+  if (answer) {
+    const id = answer.dataset.agentsRunAnswer;
+    const run = (state.control?.runs || []).find((item) => item.id === id);
+    const option = answer.dataset.agentsOption;
+    answerRun(id, option !== undefined ? run?.question?.options?.[Number(option)] : state.answerDrafts[id]);
+    return true;
+  }
+  const cancel = target.closest("[data-agents-run-cancel]");
+  if (cancel) {
+    controlPost("run_cancel", { id: cancel.dataset.agentsRunCancel });
+    return true;
+  }
+  const close = target.closest("[data-agents-run-close]");
+  if (close) {
+    controlPost("run_close", { id: close.dataset.agentsRunClose });
+    return true;
+  }
+  const retry = target.closest("[data-agents-run-retry]");
+  if (retry) {
+    retryRun(retry.dataset.agentsRunRetry);
+    return true;
+  }
+  return false;
+}
+
+function handleControlInput(target) {
+  const field = target.closest("[data-agents-field-control]");
+  if (field) {
+    state[field.dataset.agentsFieldControl] = field.value;
+    return true;
+  }
+  const note = target.closest("[data-agents-task-note]");
+  if (note) {
+    state.taskNotes[note.dataset.agentsTaskNote] = note.value;
+    return true;
+  }
+  const draft = target.closest("[data-agents-answer-draft]");
+  if (draft) {
+    state.answerDrafts[draft.dataset.agentsAnswerDraft] = draft.value;
+    return true;
+  }
+  return false;
 }
 
 function followBrief() {
@@ -1071,6 +1429,7 @@ function handleClick(event) {
     openCheck(openRow.dataset.agentsOpenCheck);
     return;
   }
+  if (handleControlClick(target)) return;
   if (target.closest("#agents-watchdog-run")) {
     runWatchdogNow();
     return;
@@ -1133,6 +1492,7 @@ function handleInput(event) {
     if (event.type === "change") setBriefSetting(Boolean(setting.checked));
     return;
   }
+  if (event.target instanceof Element && handleControlInput(event.target)) return;
   const planSetting = event.target instanceof Element ? event.target.closest("[data-agents-plan-setting]") : null;
   if (planSetting) {
     if (event.type === "change") setPlanSetting(Boolean(planSetting.checked));
@@ -1176,11 +1536,16 @@ export function initAgents() {
 
 export function showAgentsView(view = "overview") {
   initAgents();
-  state.view = ["overview", "brief", "watchdog", "email_check"].includes(view) ? view : "overview";
+  state.view = ["overview", "control", "brief", "watchdog", "email_check"].includes(view) ? view : "overview";
+  if (state.view !== "control") clearTimeout(state.controlTimer);
   showPanels();
   if (state.view === "overview") {
     renderOverview();
     loadOverview();
+  } else if (state.view === "control") {
+    state.agentKey = readAgentKey();
+    renderControl();
+    loadControl();
   } else if (state.view === "brief") {
     renderBrief();
     loadBrief();
@@ -1201,4 +1566,4 @@ export function refreshAgentsBadge() {
   return loadOverview();
 }
 
-export const __agentsInternals = { state, renderOverview, renderBrief, renderWatchdog, renderEmailCheck };
+export const __agentsInternals = { state, renderOverview, renderBrief, renderControl, renderWatchdog, renderEmailCheck };

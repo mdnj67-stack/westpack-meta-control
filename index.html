@@ -121,6 +121,10 @@
         <div class="wp-nav-group">
           <p class="wp-nav-group-label" id="wp-nav-label-agents">Agents</p>
           <div class="agents-nav-list" role="group" aria-labelledby="wp-nav-label-agents">
+            <button class="agents-nav-button wp-nav-item" data-agents-view="control" data-nav-workspace="agents" type="button">
+              <svg class="wp-nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.5"/><path d="M6.75 5.75v4.5L10.5 8z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              <span>Kontrolrum</span>
+            </button>
             <button class="agents-nav-button wp-nav-item" data-agents-view="overview" data-nav-workspace="agents" type="button">
               <svg class="wp-nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.25" y="2.25" width="4.75" height="4.75" rx="1.25" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2.25" width="4.75" height="4.75" rx="1.25" stroke="currentColor" stroke-width="1.5"/><rect x="2.25" y="9" width="4.75" height="4.75" rx="1.25" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="9" width="4.75" height="4.75" rx="1.25" stroke="currentColor" stroke-width="1.5"/></svg>
               <span>Overview</span>
@@ -1765,6 +1769,17 @@ Vis tal og forretningscase</textarea>
             </div>
           </section>
           <div class="agents-body" id="agents-overview"></div>
+        </section>
+
+        <section class="agents-view" data-agents-panel="control" hidden>
+          <section class="topbar klaviyo-topbar">
+            <div class="topbar-copy">
+              <p class="section-label">Agents</p>
+              <h2>Kontrolrum</h2>
+              <p class="topbar-sub">Din dag, og agenterne der tager opgaver fra den. Du trykker Start; agenten arbejder på din PC med Claude, spørger her når et valg er dit, og lægger opgaven tilbage i Asana til dit tjek. Intet starter uden dig.</p>
+            </div>
+          </section>
+          <div class="agents-body" id="agents-control"></div>
         </section>
 
         <section class="agents-view" data-agents-panel="brief" hidden>

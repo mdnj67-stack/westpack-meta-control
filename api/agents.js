@@ -23,6 +23,12 @@
 //   POST day_plan_settings - { applyToAsana, workdayStart, workdayEnd, lunchStart, lunchEnd }
 //   POST agent_task_done   - { taskGid, comment } an agent (a Claude session) has done a task tagged "🤖 Agent":
 //                            the comment goes on the task and the tag becomes "🤖 Agent: tjek" for the user to check
+//   GET  control           - the Kontrolrum: the PC runner's state, the runs, and the day plan
+//   GET  run               - { id } one run in full
+//   POST run_start         - { id, kind: task|prompt, taskGid, taskName, taskUrl, what, note, prompt, sig } queue a run
+//   POST run_answer        - { id, answer, sig } answer a run's question; it is queued again to resume
+//   POST run_cancel        - { id }   POST run_close - { id } (the user has looked at the result)
+//   POST runner_poll / runner_claim / runner_progress / runner_done - the PC runner (scripts/agent-runner.js)
 //
 // Read-only towards Meta, Klaviyo and the stores. Nothing here pauses, edits, creates or sends. The writes outside
 // this app are all in the Asana token owner's own My Tasks: the morning brief's to-dos, and the day plan's order,
@@ -40,12 +46,14 @@ const {
   getHistoricalStoreProfile,
   readAgentEmailChecks,
   readAgentDayPlan,
+  readAgentDoc,
   readAgentMorningBrief,
   readAgentWatchdog,
   readNightlySnapshotTimes,
   readSubjectLineHistory,
   writeAgentEmailChecks,
   writeAgentDayPlan,
+  writeAgentDoc,
   writeAgentMorningBrief,
   writeAgentWatchdog
 } = require("../server/meta/historical-store");
@@ -65,6 +73,7 @@ const {
   tagMyTask
 } = require("../server/lib/asana");
 const dayPlan = require("../server/agents/day-plan");
+const runs = require("../server/agents/agent-runs");
 const { resolveObjectiveGroup } = require("../server/meta/budget-allocation");
 const { buildMarketEntries, familyKeyForCampaign } = require("../server/klaviyo/subject-line-history");
 const surveyStore = require("../server/survey/survey-store");
@@ -484,6 +493,116 @@ async function markAgentTaskDone(config, { taskGid, comment }) {
   return { gid, name: String(raw?.name || ""), url: String(raw?.permalink_url || ""), tag: dayPlan.AGENT_DONE_TAG };
 }
 
+// ---------------------------------------------------------------------------------------------
+// The control room (server/agents/agent-runs.js): Start puts a run in the queue; the runner on the user's PC
+// (scripts/agent-runner.js) runs Claude Code on it and reports back. Biblen never runs an agent itself.
+
+const cancelPath = (id) => `agents/runs/${id}-cancel.json`;
+
+async function saveRun(run) {
+  await writeAgentDoc(runs.runPath(run.id), run);
+  const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
+  await writeAgentDoc(runs.INDEX_PATH, runs.upsertIndex(index, run));
+  return run;
+}
+
+async function readRun(id) {
+  if (!runs.validId(id)) {
+    const error = new Error("Unknown run.");
+    error.statusCode = 404;
+    throw error;
+  }
+  const run = await readAgentDoc(runs.runPath(String(id).toLowerCase()));
+  if (!run) {
+    const error = new Error("Unknown run.");
+    error.statusCode = 404;
+    throw error;
+  }
+  return run;
+}
+
+async function describeControl(now = new Date()) {
+  const [index, heartbeat, planDoc] = await Promise.all([
+    readAgentDoc(runs.INDEX_PATH).catch(() => null),
+    readAgentDoc(runs.RUNNER_PATH).catch(() => null),
+    readAgentDayPlan().catch(() => null)
+  ]);
+  const entries = index?.runs || [];
+  // Full documents for what is going on or waiting to be looked at; the rest from the index.
+  const detailed = entries.filter((entry) => runs.ACTIVE.has(entry.status) || entry.status === "review").slice(0, 16);
+  const docs = await Promise.all(detailed.map((entry) => readAgentDoc(runs.runPath(entry.id)).catch(() => null)));
+  const byId = new Map();
+  for (const doc of docs) {
+    if (!doc) continue;
+    const fresh = runs.expireStale(doc, { now });
+    if (fresh !== doc) await saveRun(fresh).catch(() => {});
+    byId.set(doc.id, runs.describeRun(fresh));
+  }
+  return {
+    runner: runs.runnerState(heartbeat, { now }),
+    runs: entries.slice(0, 40).map((entry) => byId.get(entry.id) || entry),
+    plan: dayPlan.describePlan(planDoc, now)
+  };
+}
+
+async function handleControlPost(action, body, now = new Date()) {
+  if (action === "run_start") {
+    const out = runs.createRun(body, { now });
+    if (out.error) return [400, { error: out.error }];
+    if (await readAgentDoc(runs.runPath(out.run.id)).catch(() => null)) return [409, { error: "That run exists already." }];
+    await saveRun(out.run);
+    return [200, { ok: true, run: runs.describeRun(out.run) }];
+  }
+  if (action === "run_answer") {
+    const out = runs.answerRun(await readRun(body.id), body, { now });
+    if (out.error) return [400, { error: out.error }];
+    await saveRun(out.run);
+    return [200, { ok: true, run: runs.describeRun(out.run) }];
+  }
+  if (action === "run_cancel") {
+    const run = await readRun(body.id);
+    if (run.status === "running") await writeAgentDoc(cancelPath(run.id), { at: now.toISOString() });
+    const next = runs.cancelRun(run, { now });
+    await saveRun(next);
+    return [200, { ok: true, run: runs.describeRun(next) }];
+  }
+  if (action === "run_close") {
+    const next = runs.closeRun(await readRun(body.id), { now });
+    await saveRun(next);
+    return [200, { ok: true, run: runs.describeRun(next) }];
+  }
+  // The runner's side. The runner logs in with the app password; what it runs it checks itself against the key the
+  // user's browser signs with, which this server never sees.
+  if (action === "runner_poll") {
+    await writeAgentDoc(runs.RUNNER_PATH, { seenAt: now.toISOString(), host: String(body.host || "").slice(0, 80), busy: Boolean(body.busy), currentId: runs.validId(body.currentId) ? String(body.currentId) : "", version: String(body.version || "").slice(0, 40) });
+    const cancel = runs.validId(body.currentId) ? Boolean(await readAgentDoc(cancelPath(String(body.currentId))).catch(() => null)) : false;
+    if (body.busy) return [200, { ok: true, job: null, cancel }];
+    const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
+    const next = runs.nextQueued(index);
+    const job = next ? await readAgentDoc(runs.runPath(next.id)).catch(() => null) : null;
+    return [200, { ok: true, job: job && job.status === "queued" ? job : null, cancel }];
+  }
+  if (action === "runner_claim") {
+    const claimed = runs.claimRun(await readRun(body.id), { now, host: body.host });
+    if (!claimed) return [409, { error: "The run is not queued any more." }];
+    await saveRun(claimed);
+    return [200, { ok: true, run: claimed }];
+  }
+  if (action === "runner_progress") {
+    const run = await readRun(body.id);
+    const next = runs.addProgress(run, body.lines, { now, costUsd: body.costUsd });
+    if (next !== run) await writeAgentDoc(runs.runPath(run.id), next);
+    const cancel = Boolean(await readAgentDoc(cancelPath(run.id)).catch(() => null));
+    return [200, { ok: true, cancel }];
+  }
+  if (action === "runner_done") {
+    const next = runs.finishTurn(await readRun(body.id), body, { now });
+    await saveRun(next);
+    return [200, { ok: true, run: runs.describeRun(next) }];
+  }
+  return null;
+}
+
 function briefSummary(view) {
   if (!view || view.empty) return null;
   const todos = view.brief?.todos || [];
@@ -534,6 +653,8 @@ module.exports = async (req, res) => {
         });
       }
       if (action === "day_plan") return sendJson(res, 200, { ok: true, plan: dayPlan.describePlan(await readAgentDayPlan().catch(() => null)) });
+      if (action === "control") return sendJson(res, 200, { ok: true, ...(await describeControl()) });
+      if (action === "run") return sendJson(res, 200, { ok: true, run: runs.describeRun(await readRun(String(req.query?.id || ""))) });
       if (action === "my_tasks") {
         if (!config.asanaAccessToken) return sendJson(res, 503, { error: "Asana is not set up here." });
         const mine = await readMyTasks(config);
@@ -585,6 +706,8 @@ module.exports = async (req, res) => {
       return sendJson(res, 200, { ok: true, plan: dayPlan.describePlan(stored, now) });
     }
     if (action === "agent_task_done") return sendJson(res, 200, { ok: true, task: await markAgentTaskDone(config, body) });
+    const control = await handleControlPost(action, body);
+    if (control) return sendJson(res, control[0], control[1]);
     if (action === "brief_settings") {
       const now = new Date();
       const stored = rollOver(await readAgentMorningBrief().catch(() => null), copenhagen(now).day);

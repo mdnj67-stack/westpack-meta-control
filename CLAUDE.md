@@ -375,6 +375,32 @@ The Claude side is the skill `.claude/skills/agent-opgaver/` ("tag agent-opgaver
 - Writes have stable ids and continue on the next tick after the 200 s budget; a plan is written to Asana in the same
   request that finishes it when there is time. "Write the plan to my Asana" on the page switches all writes off.
 
+### Kontrolrum - starting agents from biblen (2026-12-01)
+
+Asked for the same day: "kan vi lave en knap i biblen som starter agenter ... en generel fane ... asana overlord", and on
+the engine: "claude motoren er bedre fordi den har alt kontekst ... openai kender ikke alt som du gør og har ikke samme
+adgang". So **biblen never runs an agent**: it is the queue and the screen. Agents -> **Kontrolrum** (first in the
+group; view `control` in `src/agents.js`, panel `agents-control`) holds the PC agent's state, the runs, "Klar til en
+agent" (the day plan's tagged tasks, Start / Start alle with an optional instruction), "Giv agenten en opgave" (free
+text) and the day plan itself; the morning brief now only points there. `server/agents/agent-runs.js` (pure, shared with
+the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/runs/<id>.json` + `agents/runs-index.json` +
+`agents/runner.json` (heartbeat) + `agents/runs/<id>-cancel.json`. Tests: `tests/agents-control.test.js`.
+
+- **The runner is on the user's PC**: `scripts/agent-runner.js`, started by Task Scheduler ("Westpack Kontrolrum -
+  agent-runner", `scripts/register-agent-runner.ps1`: at log-on and every 15 min; a lock keeps one). It polls
+  `runner_poll` every 15 s, claims the oldest queued run and runs `claude -p` in the repo - CLAUDE.md, memory, skills,
+  Navision, Outlook, the local kits - with `--permission-mode auto` (never bypass), `--max-budget-usd` (25 by default)
+  and `RUNNER_RULES` appended. A task run is the agent-opgaver skill on that one task. Progress (stream-json) goes to
+  `runner_progress` every 5 s; logs in `tmp/agent-runner/`. One run at a time; 60 min cap; a run the runner stops
+  reporting on is failed after 75 min. Asleep PC = runs wait in the queue.
+- **Questions:** Claude ends a turn with `[[spørgsmål]]{"text","options"}[[/spørgsmål]]`; the run shows "Venter på dig"
+  with the options and a text box; the answer queues it again and the runner resumes the same conversation
+  (`--session-id` = run id on the first turn, `--resume` with the latest session id after).
+- **Only the user can start one.** Biblen has one shared password, so every start and answer is signed in the browser
+  (WebCrypto HMAC-SHA256 over `signingText`) with a key only that browser (localStorage) and the PC
+  (`~/.westpack-agent-runner/key`) hold; the runner verifies before Claude runs and fails the run otherwise. The server
+  never sees the key. Setup copies it to the clipboard; the page has "Forbind denne browser".
+
 Candidates for the next agents, not built: Asana "Review" creative -> paused ad in Placeholder;
 the Monday Meta status and ad-swap analysis (now local scripts mailed via Outlook) as in-app agents.
 

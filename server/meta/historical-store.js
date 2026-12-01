@@ -231,6 +231,20 @@ const writeAgentEmailChecks = (snapshot) => writeSnapshot(AGENT_EMAIL_CHECKS_STO
 const readAgentMorningBrief = () => readSnapshot(AGENT_MORNING_BRIEF_STORE_KEY);
 const writeAgentMorningBrief = (snapshot) => writeSnapshot(AGENT_MORNING_BRIEF_STORE_KEY, snapshot);
 const readAgentDayPlan = () => readSnapshot(AGENT_DAY_PLAN_STORE_KEY);
+// The control room's agent runs: one document per run under agents/runs/, plus an index and the PC runner's heartbeat,
+// so a run's progress, the page and the runner never write over each other's document.
+function agentDocKey(pathname) {
+  const clean = String(pathname || "").replace(/[^a-z0-9/._-]/gi, "");
+  if (!/^agents\/[a-z0-9/._-]+\.json$/i.test(clean)) throw new Error("Not an agents document.");
+  const key = `westpack:agents-doc:${clean}`;
+  if (!BLOB_PATHS[key]) {
+    BLOB_PATHS[key] = clean;
+    LOCAL_PATHS[key] = path.join(process.cwd(), "data", clean.split("/").join("-"));
+  }
+  return key;
+}
+const readAgentDoc = (pathname) => readSnapshot(agentDocKey(pathname));
+const writeAgentDoc = (pathname, doc) => writeSnapshot(agentDocKey(pathname), doc);
 const writeAgentDayPlan = (snapshot) => writeSnapshot(AGENT_DAY_PLAN_STORE_KEY, snapshot);
 // Blob only, never the Redis fallback: the stores read this on every page view (through the CDN), and a full Redis
 // must not slow that down. Absent means "use signup/core/markets.js".
@@ -259,6 +273,8 @@ module.exports = {
   writeAgentMorningBrief,
   readAgentDayPlan,
   writeAgentDayPlan,
+  readAgentDoc,
+  writeAgentDoc,
   readSignupControl,
   writeSignupControl,
   readNightlySnapshotTimes

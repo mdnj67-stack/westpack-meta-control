@@ -6440,6 +6440,101 @@ body[data-workspace="agents"] .subnav-button.active .wp-nav-icon {
   white-space: nowrap;
 }
 
+/* Kontrolrum: the PC agent's state, the runs (working, waiting on the user, to check) and the tasks ready for an agent.
+   A run that waits on the user is the one thing on the page that asks for attention, so it carries the warning edge. */
+
+.agents-control-runner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--wp-space-2) var(--wp-space-3);
+  margin-bottom: var(--wp-space-3);
+}
+
+.agents-control-key {
+  display: flex;
+  align-items: center;
+  gap: var(--wp-space-2);
+  margin: 0 0 var(--wp-space-4);
+}
+
+.agents-control-keyform,
+.agents-run-start {
+  display: flex;
+  gap: var(--wp-space-2);
+  margin-top: var(--wp-space-2);
+}
+
+.agents-control-keyform .wp-input,
+.agents-run-start .wp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.agents-run.is-waiting {
+  border-left: 3px solid var(--wp-warning);
+}
+
+.agents-run.is-review {
+  border-left: 3px solid var(--wp-success);
+}
+
+.agents-run-progress {
+  margin: var(--wp-space-2) 0 0;
+  padding: var(--wp-space-2) var(--wp-space-3);
+  list-style: none;
+  border-radius: var(--wp-radius-sm);
+  background: var(--wp-surface-sunken, var(--wp-surface));
+  color: var(--wp-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--wp-text-xs);
+  line-height: var(--wp-leading-normal);
+}
+
+.agents-run-progress li {
+  overflow-wrap: anywhere;
+}
+
+.agents-run-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agents-run-question {
+  display: grid;
+  gap: var(--wp-space-2);
+  margin-top: var(--wp-space-2);
+}
+
+.agents-run-question p {
+  margin: 0;
+}
+
+.agents-run-options,
+.agents-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wp-space-2);
+  margin-top: var(--wp-space-2);
+}
+
+.agents-run-prompt {
+  display: grid;
+  gap: var(--wp-space-2);
+  justify-items: start;
+}
+
+.agents-run-prompt .wp-textarea {
+  width: 100%;
+}
+
+.agents-plan-pointer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wp-space-3);
+}
+
 /* The day plan sits under the brief's headline: the day in time first, then what an agent can take, then the other
    buckets folded away. Meetings and lunch read as quiet rows between the tasks. */
 

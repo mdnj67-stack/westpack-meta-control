@@ -1,0 +1,297 @@
+// The control room's agent runs (2026-12-01, the user: "kan vi lave en knap i biblen som starter agenter ... en generel
+// fane ... som er den her asana overlord som styrer min asana, hvor jeg kan kontrollere og starte agenter", and on the
+// engine: "jeg syntes bare at claude motoren er bedre fordi den har alt kontekst ... openai kender ikke alt som du gør og
+// har ikke samme adgang").
+//
+// Biblen does not do the work. It is the queue and the screen: Start puts a run in the queue, and a runner on the user's
+// own PC (scripts/agent-runner.js) picks it up and runs Claude Code in this repository - with CLAUDE.md, the memory, the
+// skills, Navision, Outlook and the local kits, exactly as an interactive session has them. The runner reports progress,
+// a question for the user ("Venter på dig") or the result back here, and a task run is handed back in Asana with
+// "🤖 Agent: tjek" by the agent-opgaver skill.
+//
+// Biblen sits behind one shared password, so a run must be started from a browser the user has connected: the browser
+// signs the run with a key only it and the PC runner hold (HMAC-SHA256 over signingText), and the runner refuses a run
+// whose signature does not match. The server never sees the key.
+//
+// This module is pure (no I/O), and the runner requires it too, so the queue's rules and the signing text are one copy.
+
+const crypto = require("crypto");
+
+const RUN_STATUSES = ["queued", "running", "waiting", "review", "done", "failed", "cancelled"];
+const ACTIVE = new Set(["queued", "running", "waiting"]);
+const MAX_PROGRESS = 80;
+const MAX_TEXT = 20000;
+const MAX_INDEX = 60;
+const RUNNER_ONLINE_MS = 90 * 1000;
+const STALE_RUNNING_MS = 75 * 60 * 1000;
+const QUESTION_OPEN = "[[spørgsmål]]";
+const QUESTION_CLOSE = "[[/spørgsmål]]";
+
+const runPath = (id) => `agents/runs/${id}.json`;
+const INDEX_PATH = "agents/runs-index.json";
+const RUNNER_PATH = "agents/runner.json";
+
+function clip(text, max) {
+  const value = String(text ?? "").trim();
+  return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value;
+}
+
+function validId(id) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ""));
+}
+
+// What the browser signs and the runner checks. Kind "task" and "prompt" start a run; "answer" resumes one.
+function signingText({ id, kind, taskGid = "", text = "" }) {
+  return ["v1", String(id || ""), String(kind || ""), String(taskGid || ""), String(text || "")].join("\n");
+}
+
+function sign(key, fields) {
+  return crypto.createHmac("sha256", Buffer.from(String(key || ""), "utf8")).update(signingText(fields), "utf8").digest("hex");
+}
+
+function verify(key, fields, signature) {
+  if (!key || !/^[0-9a-f]{64}$/i.test(String(signature || ""))) return false;
+  const expected = Buffer.from(sign(key, fields), "hex");
+  const given = Buffer.from(String(signature), "hex");
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given);
+}
+
+function startText(run) {
+  return run.kind === "task" ? String(run.note || "") : String(run.prompt || "");
+}
+
+// A new run, from the page. input: { id, kind: "task" | "prompt", taskGid, taskName, taskUrl, what, note, prompt, sig }
+function createRun(input = {}, { now = new Date() } = {}) {
+  const kind = input.kind === "task" ? "task" : input.kind === "prompt" ? "prompt" : "";
+  if (!validId(input.id)) return { error: "A run needs an id (a UUID made by the browser)." };
+  if (!kind) return { error: "kind must be task or prompt." };
+  if (kind === "task" && !/^\d+$/.test(String(input.taskGid || ""))) return { error: "A task run needs the Asana task's gid." };
+  const prompt = clip(input.prompt, 4000);
+  if (kind === "prompt" && prompt.length < 4) return { error: "Write what the agent should do." };
+  if (!/^[0-9a-f]{64}$/i.test(String(input.sig || ""))) return { error: "This browser is not connected to the PC agent yet." };
+  const at = now.toISOString();
+  return {
+    run: {
+      id: String(input.id).toLowerCase(),
+      kind,
+      taskGid: kind === "task" ? String(input.taskGid) : "",
+      taskName: clip(input.taskName, 200),
+      taskUrl: /^https:\/\/app\.asana\.com\//.test(String(input.taskUrl || "")) ? String(input.taskUrl) : "",
+      what: clip(input.what, 600),
+      note: kind === "task" ? clip(input.note, 2000) : "",
+      prompt: kind === "prompt" ? prompt : "",
+      sig: String(input.sig).toLowerCase(),
+      title: clip(kind === "task" ? input.taskName || `Asana-opgave ${input.taskGid}` : prompt.split("\n")[0], 120),
+      status: "queued",
+      resume: null,
+      createdAt: at,
+      updatedAt: at,
+      claimedAt: "",
+      progress: [],
+      question: null,
+      answers: [],
+      result: null,
+      error: "",
+      costUsd: 0,
+      turns: 0,
+      cancelRequested: false
+    }
+  };
+}
+
+function touch(run, now) {
+  run.updatedAt = now.toISOString();
+  return run;
+}
+
+// The runner takes a queued run. Returns null when it is not queued any more (another runner, a cancel).
+function claimRun(run, { now = new Date(), host = "" } = {}) {
+  if (!run || run.status !== "queued") return null;
+  const next = touch({ ...run, status: "running", claimedAt: now.toISOString(), host: clip(host, 80), turns: (run.turns || 0) + 1 }, now);
+  return next;
+}
+
+function addProgress(run, lines = [], { now = new Date(), costUsd } = {}) {
+  if (!run || run.status !== "running") return run;
+  const stamped = (Array.isArray(lines) ? lines : []).map((line) => clip(line, 400)).filter(Boolean).map((text) => ({ at: now.toISOString(), text }));
+  const next = { ...run, progress: [...(run.progress || []), ...stamped].slice(-MAX_PROGRESS) };
+  // The turn's cost so far; costUsd holds the finished turns.
+  if (Number.isFinite(Number(costUsd))) next.turnCostUsd = Number(costUsd);
+  return touch(next, now);
+}
+
+// The end of one turn of Claude: a result to check, a question for the user, or a failure.
+function finishTurn(run, { status, text = "", question = null, error = "", costUsd, sessionId = "" } = {}, { now = new Date() } = {}) {
+  if (!run || run.status !== "running") return run;
+  const next = { ...run, cancelRequested: false, resume: null, turnCostUsd: 0 };
+  // Claude may give a resumed conversation a new session id; the next resume must use the latest one.
+  if (validId(sessionId)) next.sessionId = String(sessionId).toLowerCase();
+  if (Number.isFinite(Number(costUsd))) next.costUsd = (Number(run.costUsd) || 0) + Number(costUsd);
+  if (status === "waiting" && question?.text) {
+    next.status = "waiting";
+    next.question = { text: clip(question.text, 2000), options: (question.options || []).map((option) => clip(option, 300)).filter(Boolean).slice(0, 8), before: clip(text, 4000), at: now.toISOString() };
+  } else if (status === "review") {
+    next.status = "review";
+    next.result = { text: clip(text, MAX_TEXT), at: now.toISOString() };
+    next.question = null;
+  } else if (status === "cancelled") {
+    next.status = "cancelled";
+  } else {
+    next.status = "failed";
+    next.error = clip(error || text || "The agent stopped without a result.", 2000);
+  }
+  return touch(next, now);
+}
+
+// The user's answer to a question: the run goes back in the queue, to be resumed with it.
+function answerRun(run, { answer = "", sig = "" } = {}, { now = new Date() } = {}) {
+  if (!run || run.status !== "waiting") return { error: "This run is not waiting for an answer." };
+  const text = clip(answer, 4000);
+  if (!text) return { error: "Write an answer." };
+  if (!/^[0-9a-f]{64}$/i.test(String(sig || ""))) return { error: "This browser is not connected to the PC agent yet." };
+  const entry = { question: run.question?.text || "", answer: text, at: now.toISOString() };
+  return { run: touch({ ...run, status: "queued", resume: { answer: text, sig: String(sig).toLowerCase() }, answers: [...(run.answers || []), entry], question: null }, now) };
+}
+
+// Cancel: a queued or waiting run stops at once; a running one is stopped by the runner on its next poll.
+function cancelRun(run, { now = new Date() } = {}) {
+  if (!run || !ACTIVE.has(run.status)) return run;
+  if (run.status === "running") return touch({ ...run, cancelRequested: true }, now);
+  return touch({ ...run, status: "cancelled", resume: null, question: null }, now);
+}
+
+// The user has looked at the result.
+function closeRun(run, { now = new Date() } = {}) {
+  if (!run || !["review", "failed", "cancelled"].includes(run.status)) return run;
+  return touch({ ...run, status: run.status === "review" ? "done" : run.status, seenAt: now.toISOString() }, now);
+}
+
+// A run the runner claimed and never reported back on (the PC slept, the process died) is marked failed, so it does
+// not hold the queue forever.
+function expireStale(run, { now = new Date() } = {}) {
+  if (!run || run.status !== "running") return run;
+  if (now.getTime() - (Date.parse(run.updatedAt) || 0) < STALE_RUNNING_MS) return run;
+  return touch({ ...run, status: "failed", error: "The PC agent stopped reporting (the PC may have slept or restarted). Start it again." }, now);
+}
+
+function indexEntry(run) {
+  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, status: run.status, createdAt: run.createdAt, updatedAt: run.updatedAt };
+}
+
+function upsertIndex(index, run) {
+  const runs = (index?.runs || []).filter((entry) => entry.id !== run.id);
+  runs.unshift(indexEntry(run));
+  // Active runs are never dropped from the index; the oldest finished ones go first.
+  const active = runs.filter((entry) => ACTIVE.has(entry.status));
+  const rest = runs.filter((entry) => !ACTIVE.has(entry.status)).slice(0, Math.max(0, MAX_INDEX - active.length));
+  const ordered = [...active, ...rest].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+  return { ...(index || {}), runs: ordered, updatedAt: run.updatedAt };
+}
+
+// The next run for the runner: the oldest queued one.
+function nextQueued(index) {
+  return (index?.runs || []).filter((entry) => entry.status === "queued").sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))[0] || null;
+}
+
+function runnerState(heartbeat, { now = new Date() } = {}) {
+  const seenAt = heartbeat?.seenAt || "";
+  const online = Boolean(seenAt) && now.getTime() - (Date.parse(seenAt) || 0) < RUNNER_ONLINE_MS;
+  return { online, seenAt, host: heartbeat?.host || "", busy: Boolean(heartbeat?.busy) && online, currentId: online ? heartbeat?.currentId || "" : "", version: heartbeat?.version || "" };
+}
+
+// What the page shows of a run. The signatures stay on the server.
+function describeRun(run) {
+  if (!run) return null;
+  const { sig, resume, ...rest } = run;
+  return { ...rest, resuming: Boolean(resume), progress: (run.progress || []).slice(-30) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The runner's side: the prompt, and reading what Claude printed
+
+const RUNNER_RULES = [
+  "You are running unattended as a background agent, started from the Kontrolrum (control room) in biblen. Nobody is watching this chat.",
+  "Work exactly as in an interactive session in this repository: follow CLAUDE.md and your memory, read the relevant notes before you act, and use the tools and pipelines that already exist.",
+  `If you need the user's decision, a choice that is theirs (which subject line, which image, send or not), or information you cannot find: stop and end your reply with ${QUESTION_OPEN}{"text": "the question, in Danish", "options": ["option 1", "option 2"]}${QUESTION_CLOSE}. You will be resumed with their answer. Do not ask in any other way, and do not guess on their behalf.`,
+  "Never send or schedule an email or a campaign, never switch an ad on, never change the webshop, and never write to a colleague's Asana task. Commit only with explicit paths (other sessions share this working tree); push only when the task is a code change the user has asked for.",
+  "Finish with a short Danish summary for the user: what you did, where it is (links, Klaviyo draft names, file paths), and what they must check or decide."
+].join("\n");
+
+function buildRunPrompt(run) {
+  if (run.kind === "task") {
+    return [
+      `Kør skillen agent-opgaver for netop én opgave: Asana-opgaven ${run.taskGid} «${run.taskName}»${run.taskUrl ? ` (${run.taskUrl})` : ""}.`,
+      run.what ? `Dagsplanens vurdering af, hvad agenten kan gøre: ${run.what}` : "",
+      `Brugerens instruks: ${run.note || "ingen ud over opgaven"}.`,
+      "Du skal ikke spørge, hvilke opgaver du skal tage - det er kun denne. Når du er færdig, lægger du den tilbage i Asana med agent_task_done, som skillen beskriver."
+    ].filter(Boolean).join("\n");
+  }
+  return run.prompt;
+}
+
+// The question block at the end of Claude's reply, if any: { text, options } and the reply before it.
+function parseQuestion(resultText = "") {
+  const text = String(resultText || "");
+  const start = text.lastIndexOf(QUESTION_OPEN);
+  if (start < 0) return null;
+  const end = text.indexOf(QUESTION_CLOSE, start);
+  const body = text.slice(start + QUESTION_OPEN.length, end < 0 ? undefined : end).trim();
+  const before = text.slice(0, start).trim();
+  try {
+    const parsed = JSON.parse(body);
+    if (parsed && typeof parsed.text === "string" && parsed.text.trim()) {
+      return { text: parsed.text.trim(), options: Array.isArray(parsed.options) ? parsed.options.map(String).filter(Boolean) : [], before };
+    }
+  } catch {}
+  return body ? { text: body, options: [], before } : null;
+}
+
+// One line of Claude's stream-json output to zero or more progress lines for the screen.
+function progressLines(event) {
+  if (!event || typeof event !== "object") return [];
+  if (event.type === "assistant" && Array.isArray(event.message?.content)) {
+    const lines = [];
+    for (const part of event.message.content) {
+      if (part.type === "text" && part.text?.trim()) lines.push(clip(part.text.replace(/\s+/g, " "), 300));
+      if (part.type === "tool_use") {
+        const input = part.input || {};
+        const what = input.command || input.file_path || input.pattern || input.description || input.url || input.query || input.skill || "";
+        lines.push(`${part.name}${what ? `: ${clip(String(what).replace(/\s+/g, " "), 220)}` : ""}`);
+      }
+    }
+    return lines;
+  }
+  return [];
+}
+
+module.exports = {
+  ACTIVE,
+  INDEX_PATH,
+  QUESTION_CLOSE,
+  QUESTION_OPEN,
+  RUNNER_ONLINE_MS,
+  RUNNER_PATH,
+  RUNNER_RULES,
+  RUN_STATUSES,
+  addProgress,
+  answerRun,
+  buildRunPrompt,
+  cancelRun,
+  claimRun,
+  closeRun,
+  createRun,
+  describeRun,
+  expireStale,
+  finishTurn,
+  nextQueued,
+  parseQuestion,
+  progressLines,
+  runPath,
+  runnerState,
+  sign,
+  signingText,
+  startText,
+  upsertIndex,
+  validId,
+  verify
+};
