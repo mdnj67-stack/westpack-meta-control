@@ -10,7 +10,8 @@
 //   3. lays today's tasks into the free time around meetings, lunch and the blocks already set (pure code, not the
 //      model, so blocks never overlap);
 //   4. writes it to Asana: each task into the section of its bucket, in the plan's order; time blocks for today; past
-//      deadlines moved forward; the tag "🤖 Agent" plus one comment on the tasks an agent can take.
+//      deadlines moved forward; the tag "🤖 Agent" on the tasks planned for today or the next days that an agent can
+//      take (what it would do is shown in biblen, not written on the task).
 //
 // What it never does: complete, delete or rename a task, edit its description, move a deadline that has not passed,
 // touch a task assigned to anyone else, or do the work itself. The tag means an agent can take the task when the user
@@ -213,7 +214,7 @@ function buildPlanInput({ tasks = [], today, now, calendar = [], brief = null, s
     "- Tasks with a deadline today or a TIDSBLOK I DAG belong in today. Overdue tasks: today if they still matter now, otherwise the bucket they really belong in. Be realistic: today holds what fits in the free hours, and the most valuable work goes first. Old tasks without a deadline usually belong in later or parked, not today.",
     "- minutes: an honest estimate of the user's own time for it today (5-240). If an agent can do the work, count only the user's part (deciding, checking, sending).",
     "- why: one short Danish sentence on why it sits where it sits (deadline, value, dependency). No invented facts.",
-    "- agent: full when an AI agent can do the whole task and hand it back for a check; partial when it can do the main work and the user must still decide, approve or send something; none otherwise.",
+    "- agent: full when an AI agent can do the whole task and hand it back for a check; partial only when the agent's part is most of the work (two thirds of the time or more) and the user must still decide, approve or send something; none otherwise. Drafting a reply, giving advice or 'helping' with a task that is really the user's or a colleague's work is none. A vague backlog note with no clear deliverable is none.",
     "- agentWhat: for full or partial, one Danish sentence saying concretely what the agent would do (and, for partial, what is left for the user). Empty for none.",
     "- focusGid + focusWhy: the one task today that creates the most value (Danish, one sentence). It must be in today.",
     "- headline: one Danish sentence on how the day looks.",
@@ -395,7 +396,7 @@ function dateWrite(item, task, { today, block }) {
   return null;
 }
 
-// writes: [{ id, kind: "section" | "place" | "dates" | "tag" | "untag" | "comment", ... }] with stable ids, so an apply
+// writes: [{ id, kind: "place" | "dates" | "tag" | "untag" | "uncomment", ... }] with stable ids, so an apply
 // that stopped part-way continues where it left off.
 function planWrites({ plan, schedule, tasks = [], sections = [], order = {}, today, tagGids = {}, ledger = {} }) {
   const byGid = new Map(tasks.map((task) => [task.gid, task]));
@@ -433,30 +434,43 @@ function planWrites({ plan, schedule, tasks = [], sections = [], order = {}, tod
     const data = dateWrite(item, task, { today, block: blockOf.get(item.gid) });
     if (data) writes.push({ id: `dates:${item.gid}`, kind: "dates", task: item.gid, data });
   }
-  // 3. the agent tag, once, with one comment saying what the agent would do
+  // 3. the agent tag: only on tasks an agent can take that are planned for today or the next days, so the tag means
+  // "an agent can be on this now", not "an agent could do this some day" (the first run, 1/12, tagged 73 of 125). What
+  // the agent would do is shown in biblen, not written on the task: comments on tasks in shared projects notify
+  // colleagues. A tag this plan set comes off when the task no longer qualifies; one the user set stays.
   for (const item of plan.tasks) {
     const task = byGid.get(item.gid);
     if (!task) continue;
+    const entry = ledgerEntry(ledger[item.gid]);
     const hasTag = task.tags.some((tag) => tag.name === AGENT_TAG || (tagGids.agent && tag.gid === tagGids.agent));
     const hasDone = task.tags.some((tag) => tag.name === AGENT_DONE_TAG || (tagGids.done && tag.gid === tagGids.done));
-    if (item.agent !== "none" && !hasTag && !hasDone && item.bucket !== "looks_done") {
-      writes.push({ id: `tag:${item.gid}`, kind: "tag", task: item.gid });
-      if (!ledger[item.gid]) {
-        const text = item.agent === "full"
-          ? `🤖 En agent kan tage denne: ${item.agentWhat}\n\nSig til Claude "tag agent-opgaverne", så laver den den og lægger den tilbage her med tagget "${AGENT_DONE_TAG}" til dit tjek.`
-          : `🤖 En agent kan lave det meste af denne: ${item.agentWhat}\n\nSig til Claude "tag agent-opgaverne", så laver den sin del og lægger den tilbage her med tagget "${AGENT_DONE_TAG}".`;
-        writes.push({ id: `comment:${item.gid}`, kind: "comment", task: item.gid, text });
-      }
-    } else if (item.agent === "none" && hasTag && ledger[item.gid]) {
-      // Only a tag this plan put on comes off again; one the user set stays.
+    if (taggable(item)) {
+      if (!hasTag && !hasDone) writes.push({ id: `tag:${item.gid}`, kind: "tag", task: item.gid });
+    } else if (hasTag && entry.tagged) {
       writes.push({ id: `untag:${item.gid}`, kind: "untag", task: item.gid });
     }
+    // The comments the first run wrote come off again.
+    if (entry.commented) writes.push({ id: `uncomment:${item.gid}`, kind: "uncomment", task: item.gid });
   }
   return writes;
 }
 
+const TAG_BUCKETS = ["today", "next"];
+const AGENT_COMMENT_PREFIX = "🤖 En agent kan";
+
+function taggable(item) {
+  return item.agent !== "none" && TAG_BUCKETS.includes(item.bucket);
+}
+
+// What the plan has done to a task before. Entries from the first run ({ day } only) were a tag and a comment.
+function ledgerEntry(entry) {
+  if (!entry) return { tagged: false, commented: false };
+  if (!("tagged" in entry) && !("commented" in entry)) return { tagged: true, commented: true };
+  return { tagged: Boolean(entry.tagged), commented: Boolean(entry.commented) };
+}
+
 // Performs the writes not yet done, in order, until the time budget is spent. deps: { place, dates, ensureTag, tag,
-// comment }. A write that failed is not tried again in the same plan. Returns { applied, done }.
+// uncomment }. A write that failed is not tried again in the same plan. Returns { applied, done }.
 async function applyWrites({ deps, writes = [], applied = {}, tasks = [], meGid, workspaceGid, sections = [], now = Date.now, budgetMs = APPLY_BUDGET_MS }) {
   const started = now();
   const byGid = new Map(tasks.map((task) => [task.gid, task]));
@@ -481,8 +495,8 @@ async function applyWrites({ deps, writes = [], applied = {}, tasks = [], meGid,
       } else if (write.kind === "tag" || write.kind === "untag") {
         if (!tags.agent) tags.agent = (await deps.ensureTag({ workspaceGid, name: AGENT_TAG, color: AGENT_TAG_COLOR })).gid;
         await deps.tag({ task, meGid, tagGid: tags.agent, remove: write.kind === "untag" });
-      } else if (write.kind === "comment") {
-        await deps.comment({ task, meGid, text: write.text });
+      } else if (write.kind === "uncomment") {
+        await deps.uncomment({ task, meGid, prefix: AGENT_COMMENT_PREFIX });
       }
       result[write.id] = { ok: true };
     } catch (error) {
@@ -621,9 +635,16 @@ async function continueApplying({ deps, doc, now }) {
   });
   doc.applied = applied;
   const failed = Object.values(applied).filter((entry) => entry && !entry.ok).length;
+  const ledger = { ...(doc.ledger || {}) };
   for (const write of doc.writes) {
-    if (write.kind === "comment" && applied[write.id]?.ok) doc.ledger = { ...doc.ledger, [write.task]: { day: doc.day } };
+    if (!applied[write.id]?.ok || !["tag", "untag", "uncomment"].includes(write.kind)) continue;
+    const entry = ledgerEntry(ledger[write.task]);
+    if (write.kind === "tag") entry.tagged = true;
+    if (write.kind === "untag") entry.tagged = false;
+    if (write.kind === "uncomment") entry.commented = false;
+    ledger[write.task] = { ...entry, day: doc.day };
   }
+  doc.ledger = ledger;
   if (done) {
     doc.phase = "done";
     addLog(doc, now, `Asana er opdateret: ${Object.values(applied).filter((entry) => entry?.ok).length} ændringer${failed ? `, ${failed} fejlede` : ""}.`);
@@ -700,7 +721,8 @@ function describePlan(doc, now = new Date()) {
       overflow: (doc.schedule?.overflow || []).map((gid) => view(plan.tasks.find((item) => item.gid === gid) || { gid })),
       buckets: Object.fromEntries([...BUCKETS, "locked"].map((bucket) => [bucket, plan.tasks.filter((item) => item.bucket === bucket).map(view)])),
       labels: { ...BUCKET_LABELS, ...Object.fromEntries(Object.entries(bucketSections(doc.sections || [])).map(([bucket, gid]) => [bucket, sectionLabel((doc.sections || []).find((section) => section.gid === gid)?.name)])) },
-      agentTasks: plan.tasks.filter((item) => item.agent !== "none" && item.bucket !== "looks_done").map(view),
+      agentTasks: plan.tasks.filter(taggable).map(view),
+      agentLater: plan.tasks.filter((item) => item.agent !== "none" && !taggable(item) && item.bucket !== "looks_done").map(view),
       unplanned: (plan.unplanned || []).map((gid) => ({ gid, name: byGid.get(gid)?.name || "", url: byGid.get(gid)?.url || "" }))
     } : null,
     asana: {

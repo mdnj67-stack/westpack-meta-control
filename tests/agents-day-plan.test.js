@@ -109,34 +109,37 @@ test("section moves: a task arriving always moves, one already in place costs no
   assert.deepEqual(dp.sectionMoves(["b", "a"], ["a", "b"]), [{ task: "a", insertBefore: "b", insertAfter: "" }]);
 });
 
-test("writes: own sections untouched, no sections made, the agent tag once with one comment, a user's own tag left alone", () => {
+test("writes: own sections untouched, no sections made, the agent tag only on what is planned for now, no comments", () => {
   const tasks = [
     task("a", { sectionGid: "s-later", dueOn: "2026-11-20" }),
     task("b", { sectionGid: "s-today" }),
     task("c", { sectionGid: "s-ideas", dueOn: "2026-11-20" }),
     task("d", { sectionGid: "s-today", tags: [{ gid: "t1", name: "🤖 Agent: tjek" }] }),
-    task("e", { sectionGid: "s-later", tags: [{ gid: "t2", name: "🤖 Agent" }] })
+    task("e", { sectionGid: "s-later", tags: [{ gid: "t2", name: "🤖 Agent" }] }),
+    task("f", { sectionGid: "s-later", tags: [{ gid: "t2", name: "🤖 Agent" }] })
   ];
   const plan = { tasks: [
     { gid: "a", bucket: "today", minutes: 30, agent: "full", agentWhat: "Versionering" },
     { gid: "b", bucket: "next", minutes: 30, agent: "partial", agentWhat: "Data" },
     { gid: "c", bucket: "locked", minutes: 30, agent: "full", agentWhat: "Research" },
     { gid: "d", bucket: "later", minutes: 30, agent: "full", agentWhat: "Igen" },
-    { gid: "e", bucket: "later", minutes: 30, agent: "none", agentWhat: "" }
+    { gid: "e", bucket: "later", minutes: 30, agent: "none", agentWhat: "" },
+    { gid: "f", bucket: "later", minutes: 30, agent: "partial", agentWhat: "Engang" }
   ] };
   const order = { "s-today": ["b", "d"], "s-later": ["a", "e"], "s-ideas": ["c"] };
-  const writes = dp.planWrites({ plan, schedule: { blocks: [{ gid: "a", start: "09:00", end: "09:30", fixed: false }] }, tasks, sections: SECTIONS, order, today: TODAY, ledger: { b: { day: "2026-11-30" } } });
+  const writes = dp.planWrites({ plan, schedule: { blocks: [{ gid: "a", start: "09:00", end: "09:30", fixed: false }] }, tasks, sections: SECTIONS, order, today: TODAY, ledger: { b: { day: "2026-11-30" }, f: { day: "2026-12-01", tagged: true, commented: false } } });
   assert.ok(!writes.some((w) => w.kind === "section"), "the plan makes no sections");
-  assert.ok(!writes.some((w) => w.task === "c" && w.kind !== "tag" && w.kind !== "comment"), "a locked task is only tagged");
+  assert.ok(!writes.some((w) => w.task === "c"), "a locked task is neither moved, dated nor tagged");
+  assert.ok(!writes.some((w) => w.kind === "comment"), "the plan writes no comments");
   assert.ok(writes.some((w) => w.kind === "place" && w.task === "a" && w.sectionGid === "s-today"));
   assert.ok(writes.some((w) => w.kind === "place" && w.task === "b" && w.sectionGid === "s-next"));
   assert.deepEqual(writes.find((w) => w.id === "dates:a").data, { due_at: "2026-12-01T09:30:00+01:00", start_at: "2026-12-01T09:00:00+01:00" });
-  assert.ok(writes.some((w) => w.id === "tag:a") && writes.some((w) => w.id === "comment:a"));
-  assert.ok(writes.some((w) => w.id === "tag:b") && !writes.some((w) => w.id === "comment:b"), "commented before: tagged, not commented again");
-  assert.ok(writes.some((w) => w.id === "tag:c"), "a task in the user's own section may still carry the agent tag");
-  assert.ok(!writes.some((w) => w.task === "d" && (w.kind === "tag" || w.kind === "comment")), "a task back for checking is not tagged again");
+  assert.ok(writes.some((w) => w.id === "tag:a"), "today, agent can do it: tagged");
+  assert.ok(writes.some((w) => w.id === "tag:b"), "next, agent can do most: tagged");
+  assert.ok(writes.some((w) => w.id === "uncomment:b"), "the first run's comment comes off again");
+  assert.ok(!writes.some((w) => w.task === "d" && /tag/.test(w.kind)), "later, and back for checking: its tags are left alone");
   assert.ok(!writes.some((w) => w.id === "untag:e"), "a tag the plan did not set stays");
-  assert.match(writes.find((w) => w.id === "comment:a").text, /tag agent-opgaverne/);
+  assert.ok(writes.some((w) => w.id === "untag:f"), "a tag the plan set comes off when the task is no longer planned for now");
 });
 
 test("apply: never a task outside My Tasks, stops at its budget, and continues where it stopped", async () => {
@@ -146,14 +149,14 @@ test("apply: never a task outside My Tasks, stops at its budget, and continues w
     dates: async (args) => calls.push(["dates", args.task.gid]),
     ensureTag: async () => ({ gid: "tag-agent" }),
     tag: async (args) => calls.push(["tag", args.task.gid, args.tagGid]),
-    comment: async (args) => calls.push(["comment", args.task.gid])
+    uncomment: async (args) => calls.push(["uncomment", args.task.gid, args.prefix])
   };
   const tasks = [task("a"), task("x", { assigneeGid: "someone-else" })];
   const writes = [
     { id: "place:a", kind: "place", bucket: "today", sectionGid: "s-today", task: "a", insertBefore: "", insertAfter: "" },
     { id: "dates:x", kind: "dates", task: "x", data: { due_on: TODAY } },
     { id: "tag:a", kind: "tag", task: "a" },
-    { id: "comment:a", kind: "comment", task: "a", text: "hi" }
+    { id: "uncomment:a", kind: "uncomment", task: "a" }
   ];
   let clock = 0;
   const first = await dp.applyWrites({ deps, writes, tasks, meGid: ME, workspaceGid: "w", sections: SECTIONS, now: () => (clock += 60), budgetMs: 150 });
@@ -161,7 +164,7 @@ test("apply: never a task outside My Tasks, stops at its budget, and continues w
   assert.equal(first.applied["dates:x"].ok, false, "someone else's task is refused");
   const second = await dp.applyWrites({ deps, writes, applied: first.applied, tasks, meGid: ME, workspaceGid: "w", sections: SECTIONS });
   assert.equal(second.done, true);
-  assert.deepEqual(calls, [["place", "a"], ["tag", "a", "tag-agent"], ["comment", "a"]]);
+  assert.deepEqual(calls, [["place", "a"], ["tag", "a", "tag-agent"], ["uncomment", "a", "🤖 En agent kan"]]);
 });
 
 test("the tick: cron waits for the brief (or 07:45) on weekdays, the page starts nothing, a manual run starts at once", async () => {
@@ -175,7 +178,7 @@ test("the tick: cron waits for the brief (or 07:45) on weekdays, the page starts
     dates: async () => ({}),
     ensureTag: async () => ({ gid: "tag-agent" }),
     tag: async () => ({}),
-    comment: async () => ({})
+    uncomment: async () => ({})
   };
   const saturday = new Date("2026-12-05T08:00:00Z");
   assert.equal((await dp.runPlanTick({ deps, now: saturday, scope: "cron" })).changed, false);
@@ -189,8 +192,8 @@ test("the tick: cron waits for the brief (or 07:45) on weekdays, the page starts
   const r3 = await dp.runPlanTick({ deps, doc: r2.doc, now: new Date("2026-12-01T05:35:00Z"), scope: "page" });
   // A finished plan is written to Asana in the same request when there is time; otherwise the next tick continues.
   assert.equal(r3.doc.phase, "done");
-  assert.ok(r3.doc.applied["tag:a"].ok && r3.doc.applied["comment:a"].ok);
-  assert.ok(r3.doc.ledger.a, "the comment is remembered, so it is not made again");
+  assert.ok(r3.doc.applied["tag:a"].ok);
+  assert.equal(r3.doc.ledger.a.tagged, true, "the plan remembers the tags it set, so only those come off again");
   const page = await dp.runPlanTick({ deps, doc: { ...r1.doc }, now: early, scope: "page" });
   assert.equal(page.doc.phase, "idle", "the page never starts a plan");
 });
@@ -200,8 +203,11 @@ test("the day plan never completes, deletes or renames a task, and Asana writes 
   const asana = fs.readFileSync(path.join(__dirname, "..", "server", "lib", "asana.js"), "utf8");
   const myTasksBlock = asana.slice(asana.indexOf("const MY_TASK_FIELDS"), asana.indexOf("// Workspace members whose name"));
   assert.doesNotMatch(plan, /completed:\s*true|"DELETE"|\bname:\s*item\.|notes:\s*item\./);
-  assert.doesNotMatch(myTasksBlock, /"DELETE"|completed:/);
-  for (const fn of ["placeMyTask", "setMyTaskDates", "tagMyTask", "commentOnMyTask"]) {
+  assert.doesNotMatch(myTasksBlock, /completed:/);
+  // The one delete: comments the token owner wrote that start with the plan's own prefix.
+  assert.deepEqual(myTasksBlock.match(/"DELETE", `[^`]+`/g), ['"DELETE", `/stories/${story.gid}`']);
+  assert.ok(myTasksBlock.includes('String(story?.created_by?.gid || "") === String(meGid) && String(story?.text || "").startsWith(start)'), "only the owner's own comments with the plan's prefix");
+  for (const fn of ["placeMyTask", "setMyTaskDates", "tagMyTask", "commentOnMyTask", "removeMyTaskComments"]) {
     const body = myTasksBlock.slice(myTasksBlock.indexOf(`async function ${fn}`), myTasksBlock.indexOf("\n}\n", myTasksBlock.indexOf(`async function ${fn}`)));
     assert.match(body, /refuseNotMine\(task, meGid\)/, `${fn} checks the task is the owner's`);
   }

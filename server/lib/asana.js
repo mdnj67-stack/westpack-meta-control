@@ -628,6 +628,18 @@ async function tagMyTask(config, { task, meGid, tagGid, remove = false }) {
   return asanaSend(config, "POST", `/tasks/${task.gid}/${remove ? "removeTag" : "addTag"}`, { tag: tagGid });
 }
 
+// Deletes the comments an earlier day plan wrote on one of my tasks (made by the token owner, starting with `prefix`).
+// Asana lets a user delete only stories they made, so nobody else's comment can go.
+async function removeMyTaskComments(config, { task, meGid, prefix }) {
+  refuseNotMine(task, meGid);
+  const start = String(prefix || "").trim();
+  if (!start) return { removed: 0 };
+  const stories = await collectAsanaPages(config, `/tasks/${task.gid}/stories`, { opt_fields: "gid,text,resource_subtype,created_by.gid" }, 3);
+  const ours = stories.filter((story) => story?.resource_subtype === "comment_added" && String(story?.created_by?.gid || "") === String(meGid) && String(story?.text || "").startsWith(start));
+  for (const story of ours) await asanaSend(config, "DELETE", `/stories/${story.gid}`);
+  return { removed: ours.length };
+}
+
 async function commentOnMyTask(config, { task, meGid, text }) {
   refuseNotMine(task, meGid);
   const body = String(text || "").trim().slice(0, 4000);
@@ -1268,6 +1280,7 @@ module.exports = {
   ensureAsanaTag,
   tagMyTask,
   commentOnMyTask,
+  removeMyTaskComments,
   asanaGet,
   collectAsanaPages,
   attachFileToAsanaTask,

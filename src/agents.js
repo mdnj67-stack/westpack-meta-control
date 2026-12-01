@@ -516,7 +516,7 @@ function renderPlanList(tasks = [], { agent = false } = {}) {
     <li class="agents-item">
       <div class="agents-item-head">${agent ? badge(AGENT_FIT, task.agent) : ""}<strong>${planTaskLink(task)}</strong>${task.due ? `<span class="agents-when">Due ${escapeHtml(formatDay(task.due, SHORT_DAY))}</span>` : ""}</div>
       ${agent && task.agentWhat ? `<p class="agents-item-detail">${escapeHtml(task.agentWhat)}</p>` : task.why ? `<p class="agents-item-detail">${escapeHtml(task.why)}</p>` : ""}
-      ${agent ? `<p class="agents-item-meta">${task.tagged ? "Tagged “🤖 Agent” in Asana" : "Not tagged yet"}</p>` : ""}
+      ${agent && ["today", "next"].includes(task.bucket) ? `<p class="agents-item-meta">${task.tagged ? "Tagged “🤖 Agent” in Asana" : "Tagged on the next write to Asana"}</p>` : ""}
     </li>`).join("")}</ul>`;
 }
 
@@ -541,7 +541,8 @@ function renderPlan() {
         ${plan.focus ? `<div class="agents-plan-focus"><p class="wp-eyebrow">Most value today</p><p><strong>${planTaskLink(plan.focus)}</strong></p>${plan.focus.why ? `<p class="agents-item-detail">${escapeHtml(plan.focus.why)}</p>` : ""}</div>` : ""}
         ${renderPlanTimeline(plan)}
         ${plan.overflow?.length ? `<p class="agents-plan-subhead">Today, but no time left for them</p>${renderPlanList(plan.overflow)}` : ""}
-        ${plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")}</p><p class="wp-help">Tell Claude “tag agent-opgaverne”, and it does them and hands each back tagged “🤖 Agent: tjek” with a comment on what was done.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
+        ${plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")} now</p><p class="wp-help">Tagged “🤖 Agent” in Asana: today's and the next days' tasks an agent can do. Tell Claude “tag agent-opgaverne”, and it does them and hands each back tagged “🤖 Agent: tjek” with a comment on what was done.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
+        ${plan.agentLater?.length ? `<details class="agents-plan-group"><summary>An agent could also take, later (${plan.agentLater.length})</summary><p class="wp-help">Not tagged: they are not planned for the next days. They are tagged when they move up.</p>${renderPlanList(plan.agentLater, { agent: true })}</details>` : ""}
         ${plan.notes?.length ? `<p class="agents-plan-subhead">Worth knowing</p><ul class="agents-items">${plan.notes.map((note) => `<li class="agents-item"><p class="agents-item-detail">${escapeHtml(note)}</p></li>`).join("")}</ul>` : ""}
         ${groups.map((bucket) => `<details class="agents-plan-group"><summary>${escapeHtml(plan.labels?.[bucket] || bucket)} (${plan.buckets[bucket].length})</summary>${renderPlanList(plan.buckets[bucket])}</details>`).join("")}
         ${plan.unplanned?.length ? `<details class="agents-plan-group"><summary>Not planned (${plan.unplanned.length})</summary><p class="wp-help">The model left these out; they stay where they are.</p>${renderPlanList(plan.unplanned)}</details>` : ""}` : ""}

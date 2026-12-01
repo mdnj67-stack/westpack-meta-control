@@ -26,7 +26,7 @@
 //
 // Read-only towards Meta, Klaviyo and the stores. Nothing here pauses, edits, creates or sends. The writes outside
 // this app are all in the Asana token owner's own My Tasks: the morning brief's to-dos, and the day plan's order,
-// dates, agent tag and one comment per tagged task (server/agents/day-plan.js says what it never does).
+// dates and agent tag (server/agents/day-plan.js says what it never does).
 
 const fs = require("fs");
 const path = require("path");
@@ -60,6 +60,7 @@ const {
   ensureAsanaTag,
   placeMyTask,
   readMyTasks,
+  removeMyTaskComments,
   setMyTaskDates,
   tagMyTask
 } = require("../server/lib/asana");
@@ -446,7 +447,7 @@ function planDeps(config) {
     dates: (args) => setMyTaskDates(config, args),
     ensureTag: (args) => ensureAsanaTag(config, args),
     tag: (args) => tagMyTask(config, args),
-    comment: (args) => commentOnMyTask(config, args)
+    uncomment: (args) => removeMyTaskComments(config, args)
   };
 }
 

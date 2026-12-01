@@ -364,9 +364,13 @@ The Claude side is the skill `.claude/skills/agent-opgaver/` ("tag agent-opgaver
   deadline is today, past or absent; a task pulled into today from a later deadline gets `start_on` = today and keeps it.
   Past deadlines move to the next workday (next) or a week on (later); parked and looks-done tasks keep theirs. No date is
   invented for an undated task outside today.
-- **The tag means an agent can take it, not that one is working on it.** "🤖 Agent" plus one comment (once per task,
-  `ledger`) saying what; a tag the user set is never removed. When a Claude session has done it, `agent_task_done` comments,
-  swaps to "🤖 Agent: tjek", and the user ticks it off. Nothing here completes, deletes, renames or edits a description;
+- **The tag means an agent can take it now.** "🤖 Agent" goes only on tasks planned for today or next that an agent can do
+  (`full` or `partial`, where partial means most of the work); the rest of what an agent could do is listed in biblen
+  untagged. The first run (1/12) tagged 73 of 125 and commented on each - in shared projects that notified colleagues - so
+  the plan writes **no comments**: what the agent would do is shown in biblen, and the next run deleted the first run's
+  comments (`removeMyTaskComments`: only the owner's own, starting "🤖 En agent kan"). The `ledger` remembers the tags the
+  plan set; only those come off again, never one the user set. When a Claude session has done a task,
+  `agent_task_done` comments, swaps to "🤖 Agent: tjek", and the user ticks it off. Nothing here completes, deletes, renames or edits a description;
   every write refuses a task whose assignee is not the token owner (a test reads the source for both).
 - Writes have stable ids and continue on the next tick after the 200 s budget; a plan is written to Asana in the same
   request that finishes it when there is time. "Write the plan to my Asana" on the page switches all writes off.

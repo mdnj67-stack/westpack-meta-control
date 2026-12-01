@@ -6,7 +6,8 @@ description: Work the user's Asana tasks that the day plan tagged "🤖 Agent" -
 # Agent tasks from the day plan
 
 The day plan (`server/agents/day-plan.js`, Agents → Morning brief → "Your day" in biblen) reads the user's Asana My Tasks every
-weekday morning and puts the tag **🤖 Agent** on tasks an AI agent can do, with one comment saying what. This skill is the
+weekday morning and puts the tag **🤖 Agent** on the tasks planned for today or the next days that an AI agent can do;
+what the agent would do is in biblen's plan (`agentWhat`), not on the task. This skill is the
 agent: it does those tasks when the user says so, and hands each back for the user to check. It never closes a task - the
 user ticks it off.
 
