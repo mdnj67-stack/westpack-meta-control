@@ -395,6 +395,13 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
   reporting on is failed after 75 min. Asleep PC = runs wait in the queue. A runner stopped mid-run (restart, log-off,
   crash) queues its own runs again on its next start (`runner_orphans` / `runner_recover`), resuming the same
   conversation with a fixed text it signs with the PC key; a run recovered twice fails instead.
+- **Taking a run over in a chat** (the user: "hvis noget lige pludselig udvikler sig, kan man så tage den over i en chat
+  ... fra Asana opgaven?"). Every run is a Claude Code conversation on the PC; the VS Code extension's own URI handler
+  opens one by id (`vscode://anthropic.claude-code/open?session=<id>`, read from the extension's `registerUriHandler`,
+  path `/open`). The agent's Asana comments (question, failure, done) end "Tag over i en chat: <biblen>/#tag-over/<run>";
+  that opens the Kontrolrum on the run, where one click (`run_takeover`) stops a working agent first and then opens the
+  conversation; the agent lets go of the task (all 🤖 tags off, so a later comment does not restart it). The
+  conversation id is `sessionId` (reported by the runner from Claude's first event) or the run id.
 - **Questions:** Claude ends a turn with `[[spørgsmål]]{"text","options"}[[/spørgsmål]]`; the run shows "Venter på dig"
   with the options and a text box; the answer queues it again and the runner resumes the same conversation
   (`--session-id` = run id on the first turn, `--resume` with the latest session id after).
