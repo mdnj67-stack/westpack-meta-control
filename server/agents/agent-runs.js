@@ -57,7 +57,14 @@ function verify(key, fields, signature) {
 }
 
 function startText(run) {
-  return run.kind === "task" ? String(run.note || "") : String(run.prompt || "");
+  return run.kind === "task" || run.kind === "asana" ? String(run.note || "") : String(run.prompt || "");
+}
+
+// Whether the runner may run this turn without a browser signature: only a run the server made from Asana, resumed (if
+// at all) with an answer the server read from Asana.
+function serverMade(run) {
+  if (run?.kind !== "asana") return false;
+  return !run.resume || run.resume.source === "asana";
 }
 
 // A new run, from the page. input: { id, kind: "task" | "prompt", taskGid, taskName, taskUrl, what, note, prompt, sig }
@@ -99,6 +106,52 @@ function createRun(input = {}, { now = new Date() } = {}) {
   };
 }
 
+// A run started from Asana (server/agents/agent-inbox.js): a comment, a task name or a description line that starts with
+// "Agent:", written by the token owner - which Asana itself vouches for. Made only by the server's scan, never by a
+// client (createRun refuses this kind), so it carries no browser signature and the runner accepts it without one.
+function createAsanaRun({ id, task = {}, instruction = "", source = "comment" } = {}, { now = new Date() } = {}) {
+  const at = now.toISOString();
+  const text = clip(instruction, 4000);
+  return {
+    id: String(id || crypto.randomUUID()).toLowerCase(),
+    kind: "asana",
+    source,
+    taskGid: String(task.gid || ""),
+    taskName: clip(task.name, 200),
+    taskUrl: /^https:\/\/app\.asana\.com\//.test(String(task.url || "")) ? String(task.url) : "",
+    what: "",
+    note: text,
+    prompt: "",
+    sig: "",
+    title: clip(task.name || text.split("\n")[0], 120),
+    status: "queued",
+    resume: null,
+    createdAt: at,
+    updatedAt: at,
+    claimedAt: "",
+    progress: [],
+    question: null,
+    answers: [],
+    result: null,
+    error: "",
+    costUsd: 0,
+    turns: 0,
+    cancelRequested: false
+  };
+}
+
+// The user's answer, written as a comment on the task. "2" means the second option.
+function answerFromAsana(run, { text = "" } = {}, { now = new Date() } = {}) {
+  if (!run || run.status !== "waiting") return { error: "This run is not waiting for an answer." };
+  let answer = clip(text, 4000);
+  const options = run.question?.options || [];
+  const picked = /^\s*(\d{1,2})\s*[.)]?\s*$/.exec(answer);
+  if (picked && options[Number(picked[1]) - 1]) answer = options[Number(picked[1]) - 1];
+  if (!answer) return { error: "Empty answer." };
+  const entry = { question: run.question?.text || "", answer, at: now.toISOString(), via: "asana" };
+  return { run: touch({ ...run, status: "queued", resume: { answer, source: "asana" }, answers: [...(run.answers || []), entry], question: null }, now) };
+}
+
 function touch(run, now) {
   run.updatedAt = now.toISOString();
   return run;
@@ -107,7 +160,7 @@ function touch(run, now) {
 // The runner takes a queued run. Returns null when it is not queued any more (another runner, a cancel).
 function claimRun(run, { now = new Date(), host = "" } = {}) {
   if (!run || run.status !== "queued") return null;
-  const next = touch({ ...run, status: "running", claimedAt: now.toISOString(), host: clip(host, 80), turns: (run.turns || 0) + 1 }, now);
+  const next = touch({ ...run, status: "running", claimedAt: now.toISOString(), startedAt: run.startedAt || now.toISOString(), host: clip(host, 80), turns: (run.turns || 0) + 1 }, now);
   return next;
 }
 
@@ -140,6 +193,7 @@ function finishTurn(run, { status, text = "", question = null, error = "", costU
     next.status = "failed";
     next.error = clip(error || text || "The agent stopped without a result.", 2000);
   }
+  if (next.status !== "waiting") next.endedAt = now.toISOString();
   return touch(next, now);
 }
 
@@ -174,8 +228,11 @@ function expireStale(run, { now = new Date() } = {}) {
   return touch({ ...run, status: "failed", error: "The PC agent stopped reporting (the PC may have slept or restarted). Start it again." }, now);
 }
 
+// The index is also the history the Kontrolrum shows per task (the user, 1/12: "se/overskue hvornår en agent har kørt
+// på en specifik opgave"), so it carries when the run started and ended, not only its status.
 function indexEntry(run) {
-  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, status: run.status, createdAt: run.createdAt, updatedAt: run.updatedAt };
+  const ended = ["review", "done", "failed", "cancelled"].includes(run.status) ? run.endedAt || run.updatedAt : "";
+  return { id: run.id, kind: run.kind, title: run.title, taskGid: run.taskGid, taskUrl: run.taskUrl || "", status: run.status, createdAt: run.createdAt, startedAt: run.startedAt || "", endedAt: ended, updatedAt: run.updatedAt, turns: run.turns || 0 };
 }
 
 function upsertIndex(index, run) {
@@ -212,12 +269,22 @@ function describeRun(run) {
 const RUNNER_RULES = [
   "You are running unattended as a background agent, started from the Kontrolrum (control room) in biblen. Nobody is watching this chat.",
   "Work exactly as in an interactive session in this repository: follow CLAUDE.md and your memory, read the relevant notes before you act, and use the tools and pipelines that already exist.",
+  "To call biblen's API use node scripts/biblen.js GET|POST \"api/...\" [json] - it logs in for you. Never print or look for passwords, tokens or keys.",
   `If you need the user's decision, a choice that is theirs (which subject line, which image, send or not), or information you cannot find: stop and end your reply with ${QUESTION_OPEN}{"text": "the question, in Danish", "options": ["option 1", "option 2"]}${QUESTION_CLOSE}. You will be resumed with their answer. Do not ask in any other way, and do not guess on their behalf.`,
   "Never send or schedule an email or a campaign, never switch an ad on, never change the webshop, and never write to a colleague's Asana task. Commit only with explicit paths (other sessions share this working tree); push only when the task is a code change the user has asked for.",
   "Finish with a short Danish summary for the user: what you did, where it is (links, Klaviyo draft names, file paths), and what they must check or decide."
 ].join("\n");
 
 function buildRunPrompt(run) {
+  if (run.kind === "asana") {
+    const where = run.source === "name" ? "som navnet på en ny opgave" : run.source === "notes" ? "i beskrivelsen af opgaven" : "som kommentar på opgaven";
+    return [
+      `Brugeren har skrevet til dig i Asana, ${where}: Asana-opgaven ${run.taskGid} «${run.taskName}»${run.taskUrl ? ` (${run.taskUrl})` : ""}.`,
+      `Det, brugeren skrev: «${run.note}»`,
+      "Læs opgaven først: beskrivelsen og alle kommentarerne (node scripts/biblen.js GET \"api/campaign/brain?action=asana_task&taskGid=" + run.taskGid + "&comments=true\"). Linjer, der starter med \"Agent:\", er brugerens instrukser til dig. Gør så det, brugeren beder om, efter skillen agent-opgaver.",
+      "Dit svar til brugeren er kommentaren, du lægger på opgaven med agent_task_done, når du er færdig: skriv den, så den kan læses alene i Asana. Har du brug for brugerens valg, så spørg som RUNNER_RULES siger - spørgsmålet bliver sat på opgaven i Asana, og brugeren svarer der."
+    ].join("\n");
+  }
   if (run.kind === "task") {
     return [
       `Kør skillen agent-opgaver for netop én opgave: Asana-opgaven ${run.taskGid} «${run.taskName}»${run.taskUrl ? ` (${run.taskUrl})` : ""}.`,
@@ -252,7 +319,13 @@ function progressLines(event) {
   if (event.type === "assistant" && Array.isArray(event.message?.content)) {
     const lines = [];
     for (const part of event.message.content) {
-      if (part.type === "text" && part.text?.trim()) lines.push(clip(part.text.replace(/\s+/g, " "), 300));
+      if (part.type === "text" && part.text?.trim()) {
+        // The question block is shown as the question, not as raw text in the log.
+        const question = parseQuestion(part.text);
+        const text = question ? question.before : part.text;
+        if (text.trim()) lines.push(clip(text.replace(/\s+/g, " "), 300));
+        if (question) lines.push(`Spørger dig: ${clip(question.text, 200)}`);
+      }
       if (part.type === "tool_use") {
         const input = part.input || {};
         const what = input.command || input.file_path || input.pattern || input.description || input.url || input.query || input.skill || "";
@@ -274,7 +347,10 @@ module.exports = {
   RUNNER_RULES,
   RUN_STATUSES,
   addProgress,
+  answerFromAsana,
   answerRun,
+  createAsanaRun,
+  serverMade,
   buildRunPrompt,
   cancelRun,
   claimRun,

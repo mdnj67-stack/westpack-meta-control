@@ -401,6 +401,22 @@ the runner), `run_*` and `runner_*` actions in `api/agents.js`, Blob `agents/run
   (`~/.westpack-agent-runner/key`) hold; the runner verifies before Claude runs and fails the run otherwise. The server
   never sees the key. Setup copies it to the clipboard; the page has "Forbind denne browser".
 
+- **Asana is the way in** (the user: "kunne være fedt hvis jeg kunne skrive/promte/skriver noter i opgaven i asana som
+  den forstod"): `server/agents/agent-inbox.js`, scanned from `runner_poll` at most once a minute (`agents/inbox.json`).
+  On the user's own tasks a comment starting `Agent:` (on a 🤖-tagged task any comment), a new task named `Agent: ...`, or
+  a new/changed `Agent:` line in the description starts a run (kind `asana`, made only by the server; Asana vouches for
+  the author, so no browser signature - `serverMade`). A run that waits posts its question as a comment ("🤖 Agenten
+  spørger", numbered options) and the user's next comment answers it ("2" = option two); a failed one says so too. The
+  agent's own comments always start with 🤖 and are never read as the user's. The first scan only sets the start point.
+- `scripts/biblen.js` is how agents call biblen (logs in itself). The first real run, before it existed, spent minutes
+  reading environment variables for a password.
+- **Tested end to end 1/12** against production with the runner in the foreground: unsigned start refused by the API;
+  wrong key and tampered text refused by the runner before Claude starts; a start from the real page (WebCrypto signature)
+  answered in 5 s; a question round answered by a click and resumed in the same conversation; Stop ended a run 6 s after
+  the click; the real task "W49 Sidste chance: se tallene igen" ran 6 min, commented its findings on the task and swapped
+  the tag to "🤖 Agent: tjek" without completing the task. Registering the Task Scheduler runner was refused by Claude's
+  auto-mode classifier in that session; the user runs `scripts/register-agent-runner.ps1` themselves.
+
 Candidates for the next agents, not built: Asana "Review" creative -> paused ad in Placeholder;
 the Monday Meta status and ad-swap analysis (now local scripts mailed via Outlook) as in-app agents.
 

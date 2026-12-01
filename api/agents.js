@@ -74,6 +74,7 @@ const {
 } = require("../server/lib/asana");
 const dayPlan = require("../server/agents/day-plan");
 const runs = require("../server/agents/agent-runs");
+const inbox = require("../server/agents/agent-inbox");
 const { resolveObjectiveGroup } = require("../server/meta/budget-allocation");
 const { buildMarketEntries, familyKeyForCampaign } = require("../server/klaviyo/subject-line-history");
 const surveyStore = require("../server/survey/survey-store");
@@ -521,6 +522,75 @@ async function readRun(id) {
   return run;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Asana as the way in (server/agents/agent-inbox.js): the user's own "Agent: ..." comments, task names and description
+// lines start runs, and their comments answer a run's question. Scanned from runner_poll, at most once a minute - the
+// runs can only happen while the PC runner is there anyway.
+
+const INBOX_PATH = "agents/inbox.json";
+const INBOX_EVERY_MS = 60 * 1000;
+
+async function scanInbox(config, now = new Date()) {
+  if (!config.asanaAccessToken) return { skipped: "asana" };
+  const state = (await readAgentDoc(INBOX_PATH).catch(() => null)) || {};
+  if (state.lastScanAt && now.getTime() - (Date.parse(state.lastScanAt) || 0) < INBOX_EVERY_MS) return { skipped: "recent" };
+  const window = inbox.scanWindow(state, now);
+  if (window.first) {
+    await writeAgentDoc(INBOX_PATH, { ...state, lastScanAt: now.toISOString(), seen: [], notes: {} });
+    return { first: true };
+  }
+  const me = await asanaGet(config, "/users/me", { opt_fields: "gid,workspaces.gid" });
+  const meGid = String(me?.gid || "");
+  const workspace = String(me?.workspaces?.[0]?.gid || "");
+  const changed = await collectAsanaPages(config, "/tasks", {
+    assignee: "me", workspace, completed_since: "now", modified_since: window.since,
+    opt_fields: "gid,name,notes,permalink_url,created_at,modified_at,assignee.gid,tags.name"
+  }, 2);
+  const tasks = [];
+  for (const task of changed.slice(0, 30)) {
+    const stories = await collectAsanaPages(config, `/tasks/${task.gid}/stories`, { opt_fields: "gid,resource_subtype,text,created_at,created_by.gid" }, 3).catch(() => []);
+    tasks.push({
+      gid: String(task.gid), name: String(task.name || ""), notes: String(task.notes || ""), url: String(task.permalink_url || ""),
+      createdAt: String(task.created_at || ""), modifiedAt: String(task.modified_at || ""), assigneeGid: String(task.assignee?.gid || ""),
+      tags: (task.tags || []).map((tag) => String(tag?.name || "")),
+      stories: stories.map((story) => ({ gid: String(story.gid), subtype: String(story.resource_subtype || ""), text: String(story.text || ""), createdAt: String(story.created_at || ""), authorGid: String(story.created_by?.gid || "") }))
+    });
+  }
+  const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
+  const activeRuns = {};
+  for (const entry of (index?.runs || []).filter((item) => item.taskGid && runs.ACTIVE.has(item.status))) {
+    if (activeRuns[entry.taskGid]) continue;
+    const doc = entry.status === "waiting" ? await readAgentDoc(runs.runPath(entry.id)).catch(() => null) : null;
+    activeRuns[entry.taskGid] = { id: entry.id, status: entry.status, questionAt: doc?.question?.at || "" };
+  }
+  const planned = inbox.planInbox({ tasks, activeRuns, state, meGid, since: window.since });
+  for (const action of planned.actions) {
+    if (action.type === "start") {
+      await saveRun(runs.createAsanaRun({ id: crypto.randomUUID(), task: action.task, instruction: action.instruction, source: action.source }, { now }));
+    } else if (action.type === "answer") {
+      const run = await readAgentDoc(runs.runPath(action.runId)).catch(() => null);
+      const out = runs.answerFromAsana(run, { text: action.text }, { now });
+      if (out.run) await saveRun(out.run);
+    }
+  }
+  await writeAgentDoc(INBOX_PATH, { ...planned.state, lastScanAt: now.toISOString() });
+  return { tasks: tasks.length, actions: planned.actions.length };
+}
+
+// A task run that stops to ask, or fails, says so on its Asana task too, so the user can answer where they work.
+async function tellAsana(config, run) {
+  if (!config.asanaAccessToken || !run?.taskGid || !["waiting", "failed"].includes(run.status)) return;
+  const [me, raw] = await Promise.all([
+    asanaGet(config, "/users/me", { opt_fields: "gid" }),
+    asanaGet(config, `/tasks/${run.taskGid}`, { opt_fields: "gid,assignee.gid" })
+  ]);
+  const task = { gid: run.taskGid, assigneeGid: String(raw?.assignee?.gid || "") };
+  const text = run.status === "waiting"
+    ? `🤖 Agenten spørger: ${run.question?.text || ""}${(run.question?.options || []).length ? `\n\n${run.question.options.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}\n\nSvar med en kommentar her${(run.question?.options || []).length ? ` (fx "1")` : ""}, så fortsætter den.`
+    : `🤖 Agenten kunne ikke gøre den færdig: ${String(run.error || "").slice(0, 600)}\n\nSkriv en ny kommentar, der starter med "Agent:", for at prøve igen.`;
+  await commentOnMyTask(config, { task, meGid: String(me?.gid || ""), text });
+}
+
 async function describeControl(now = new Date()) {
   const [index, heartbeat, planDoc] = await Promise.all([
     readAgentDoc(runs.INDEX_PATH).catch(() => null),
@@ -545,7 +615,7 @@ async function describeControl(now = new Date()) {
   };
 }
 
-async function handleControlPost(action, body, now = new Date()) {
+async function handleControlPost(action, body, config, now = new Date()) {
   if (action === "run_start") {
     const out = runs.createRun(body, { now });
     if (out.error) return [400, { error: out.error }];
@@ -575,6 +645,8 @@ async function handleControlPost(action, body, now = new Date()) {
   // user's browser signs with, which this server never sees.
   if (action === "runner_poll") {
     await writeAgentDoc(runs.RUNNER_PATH, { seenAt: now.toISOString(), host: String(body.host || "").slice(0, 80), busy: Boolean(body.busy), currentId: runs.validId(body.currentId) ? String(body.currentId) : "", version: String(body.version || "").slice(0, 40) });
+    // New "Agent:" words in Asana become runs before the queue is read. A failed scan never fails the poll.
+    await scanInbox(config, now).catch(() => null);
     const cancel = runs.validId(body.currentId) ? Boolean(await readAgentDoc(cancelPath(String(body.currentId))).catch(() => null)) : false;
     if (body.busy) return [200, { ok: true, job: null, cancel }];
     const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
@@ -598,6 +670,7 @@ async function handleControlPost(action, body, now = new Date()) {
   if (action === "runner_done") {
     const next = runs.finishTurn(await readRun(body.id), body, { now });
     await saveRun(next);
+    await tellAsana(config, next).catch(() => null);
     return [200, { ok: true, run: runs.describeRun(next) }];
   }
   return null;
@@ -706,7 +779,7 @@ module.exports = async (req, res) => {
       return sendJson(res, 200, { ok: true, plan: dayPlan.describePlan(stored, now) });
     }
     if (action === "agent_task_done") return sendJson(res, 200, { ok: true, task: await markAgentTaskDone(config, body) });
-    const control = await handleControlPost(action, body);
+    const control = await handleControlPost(action, body, config);
     if (control) return sendJson(res, control[0], control[1]);
     if (action === "brief_settings") {
       const now = new Date();

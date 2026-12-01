@@ -108,6 +108,17 @@ function killTree(child) {
 
 let current = null; // { id, child, cancelled }
 
+// Claude starts as a session of its own. Started from a terminal inside Claude Code, the runner would otherwise pass on
+// that session's variables (its id, its messaging socket, "child session"), and the agent would act as part of it.
+function cleanEnv(extra = {}) {
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/^CLAUDE/i.test(key) && key !== "CLAUDE_BIN") continue;
+    env[key] = value;
+  }
+  return { ...env, ...extra };
+}
+
 // One turn of Claude on a run: a fresh start, or a resume with the user's answer.
 function runClaude(job) {
   return new Promise((resolve) => {
@@ -116,7 +127,7 @@ function runClaude(job) {
     const args = resume
       ? ["-p", `Brugerens svar: ${job.resume.answer}`, "--resume", job.sessionId || job.id, ...common]
       : ["-p", runs.buildRunPrompt(job), "--session-id", job.id, ...common];
-    const child = spawn(CLAUDE, args, { cwd: ROOT, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WESTPACK_AGENT_RUN: job.id } });
+    const child = spawn(CLAUDE, args, { cwd: ROOT, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: cleanEnv({ WESTPACK_AGENT_RUN: job.id }) });
     current = { id: job.id, child, cancelled: false };
     const raw = fs.createWriteStream(path.join(LOG_DIR, "runs", `${job.id}.jsonl`), { flags: "a" });
     let buffer = "";
@@ -194,7 +205,9 @@ async function handle(job, key) {
     log(`claim ${job.id}: ${claimed.error.message}`);
     return;
   }
-  if (!runs.verify(key, fields, signature)) {
+  // A run the server made from the user's own words in Asana needs no browser signature (Asana says who wrote them);
+  // every other run, and every answer typed in biblen, must carry one made with this PC's key.
+  if (!runs.serverMade(job) && !runs.verify(key, fields, signature)) {
     log(`run ${job.id}: signature does not match this PC's key - refused`);
     await request("runner_done", { id: job.id, status: "failed", error: "Kørslen er ikke startet fra en browser, der er forbundet med denne PC's agent-nøgle, så den blev ikke kørt. Forbind browseren i Kontrolrummet og start den igen." });
     return;

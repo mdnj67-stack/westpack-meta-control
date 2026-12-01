@@ -13,7 +13,7 @@ user ticks it off.
 
 ## 1. Read the tagged tasks
 
-Log in to production the way `smoke-local.js` does (POST `/api/auth/login` with the password from the config), then:
+Call biblen with `node scripts/biblen.js GET|POST "api/..." [json]` - it logs in for you (never look for or print passwords):
 
 - `GET /api/agents?action=my_tasks` - every open task in My Tasks; take those whose `tags` include `🤖 Agent`
   (not `🤖 Agent: tjek` - those are already back with the user).
@@ -24,7 +24,9 @@ Show the user the list: name, due date, what the agent would do. Unless they sai
 
 ## 2. Do each task
 
-- Read the task (its notes; for a campaign card its subtasks and Korrektur comments via
+- Read the task: its description and **all its comments** - the user talks to the agent in Asana. A comment or a
+  description line that starts with `Agent:` is an instruction to you, and on a task tagged 🤖 any comment of the user's
+  is (`server/agents/agent-inbox.js`). Then (for a campaign card its subtasks and Korrektur comments via
   `GET /api/campaign/brain?action=asana_task&taskGid=…&comments=true`) and the CLAUDE.md section and memory notes
   for that area before starting. Use the tools and pipelines that already exist (W48/W49 versioning recipe, the
   subject line generator, the survey kit, the Meta read scripts) rather than new ones.

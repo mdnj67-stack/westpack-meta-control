@@ -119,6 +119,8 @@ test("the runner checks the signature before Claude runs, keeps auto permission 
   assert.match(src, /"--permission-mode", "auto"/);
   assert.doesNotMatch(src, /"--dangerously-skip-permissions"|"bypassPermissions"/);
   assert.match(src, /"--max-budget-usd"/);
+  assert.match(src, /env: cleanEnv\(/, "Claude starts without the variables of a session the runner may have been started from");
+  assert.match(src, /if \(\/\^CLAUDE\/i\.test\(key\) && key !== "CLAUDE_BIN"\) continue;/);
   const handle = src.slice(src.indexOf("async function handle"), src.indexOf("async function poll"));
   assert.ok(handle.indexOf("runs.verify(") > 0 && handle.indexOf("runs.verify(") < handle.indexOf("runClaude(job)"), "verify comes before running");
   assert.match(src, /path\.join\(os\.homedir\(\), "\.westpack-agent-runner"\)/);
