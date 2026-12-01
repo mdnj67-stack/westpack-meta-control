@@ -103,3 +103,44 @@ test("the route dispatches asana_task_update behind the session check and before
   const openAi = source.indexOf("Missing OpenAI API key.");
   assert.ok(auth > 0 && update > auth && openAi > update);
 });
+
+// An unassigned subtask (as the subtask route makes them) is the parent's owner's; one under a colleague's task is not.
+function stubSubtaskFetch(parentAssignee) {
+  const calls = [];
+  const original = global.fetch;
+  global.fetch = async (url, options = {}) => {
+    const method = options.method || "GET";
+    calls.push({ url: String(url), method, body: options.body });
+    if (method === "GET" && String(url).includes("/users/me")) {
+      return new Response(JSON.stringify({ data: { gid: "42", name: "Mads", workspaces: [{ gid: "900", name: "westpack.com" }] } }), { status: 200 });
+    }
+    if (method === "GET" && String(url).includes("/tasks/700")) {
+      return new Response(JSON.stringify({ data: { gid: "700", assignee: parentAssignee } }), { status: 200 });
+    }
+    if (method === "GET") {
+      return new Response(JSON.stringify({ data: { gid: "701", assignee: null, parent: { gid: "700" } } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ data: { gid: "701", name: JSON.parse(options.body).data.name || "" } }), { status: 200 });
+  };
+  return { calls, restore: () => { global.fetch = original; } };
+}
+
+test("an unassigned subtask of the owner's own to-do can be changed; one under a colleague's task cannot", async () => {
+  let stub = stubSubtaskFetch({ gid: "42" });
+  try {
+    const task = await updateAsanaTask(config, { taskGid: "701", name: "Fund 16 · Svaret" });
+    assert.equal(task.name, "Fund 16 · Svaret");
+    assert.equal(stub.calls.filter((call) => call.method === "PUT").length, 1);
+  } finally {
+    stub.restore();
+  }
+  for (const parentAssignee of [{ gid: "77" }, null]) {
+    stub = stubSubtaskFetch(parentAssignee);
+    try {
+      await assert.rejects(updateAsanaTask(config, { taskGid: "701", name: "Mine now" }), (error) => error.statusCode === 403);
+      assert.equal(stub.calls.some((call) => call.method === "PUT"), false);
+    } finally {
+      stub.restore();
+    }
+  }
+});

@@ -326,7 +326,8 @@ module.exports = async (req, res) => {
   }
 
   // A to-do for the token's owner (My Tasks, optionally in one of the app's projects), with a due date.
-  // Always assigned to the token's owner - see createAsanaTask.
+  // Always assigned to the token's owner - see createAsanaTask. With parentGid it is an unassigned subtask of one of
+  // the owner's own to-dos instead (optionally completed: true) - see createAsanaSubtask.
   if (requestedAction === "asana_task_create") {
     if (!config.asanaAccessToken) {
       sendJson(res, 503, { ok: false, error: "ASANA_ACCESS_TOKEN is not configured." });

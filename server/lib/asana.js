@@ -361,7 +361,75 @@ function validDueOn(value) {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? null : text;
 }
 
-async function createAsanaTask(config, { name, notes, dueOn, projectKind } = {}) {
+// With parentGid the to-do becomes a subtask of one of the token owner's own to-dos (2026-12-01, the user: "ligge alle
+// vores findings ind her som subtasks så vi bruger denne opgave som database claude senere kan læse"). A subtask is
+// left unassigned: it then lives on its parent only and never lands in anyone's My Tasks - nor in the day plan, which
+// reads My Tasks. `completed: true` is accepted for a subtask only (a settled finding recorded as such).
+async function createAsanaSubtask(config, { parentGid, name, notes, dueOn, completed } = {}) {
+  const parent = String(parentGid || "").trim();
+  const refuse = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+  };
+  if (!/^\d+$/.test(parent)) throw refuse("A valid parent task GID is required.");
+  const taskName = String(name || "").trim();
+  const taskNotes = String(notes || "").trim();
+  const due = validDueOn(dueOn);
+  if (!taskName || taskName.length > MAX_TASK_NAME_CHARS) throw refuse(`A task name needs between 1 and ${MAX_TASK_NAME_CHARS} characters.`);
+  if (taskNotes.length > MAX_TASK_NOTES_CHARS) throw refuse(`Task notes can be at most ${MAX_TASK_NOTES_CHARS} characters.`);
+  if (due === null) throw refuse("dueOn must be a real date written YYYY-MM-DD.");
+  if (completed !== undefined && typeof completed !== "boolean") throw refuse("completed must be true or false.");
+  const [task, profile] = await Promise.all([
+    asanaGet(config, `/tasks/${parent}`, { opt_fields: "gid,name,assignee.gid" }),
+    getAsanaConnectionProfile(config)
+  ]);
+  const assigneeGid = String(task?.assignee?.gid || "");
+  if (!assigneeGid || !profile.gid || assigneeGid !== profile.gid) {
+    throw refuse("Subtasks can only be added to your own Asana to-dos.", 403);
+  }
+  const data = { name: taskName };
+  if (taskNotes) data.notes = taskNotes;
+  if (due) data.due_on = due;
+  if (completed) data.completed = true;
+  const response = await fetchWithTimeout(`${ASANA_API_BASE_URL}/tasks/${parent}/subtasks?opt_fields=gid,name,due_on,completed,permalink_url`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${config.asanaAccessToken}`
+    },
+    body: JSON.stringify({ data })
+  }, 20000);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw normalizeAsanaError(payload, response.status);
+  }
+  return {
+    gid: String(payload?.data?.gid || ""),
+    name: String(payload?.data?.name || taskName),
+    dueOn: String(payload?.data?.due_on || due || ""),
+    completed: Boolean(payload?.data?.completed),
+    permalinkUrl: String(payload?.data?.permalink_url || ""),
+    parentGid: parent,
+    parentName: String(task?.name || "")
+  };
+}
+
+async function createAsanaTask(config, { name, notes, dueOn, projectKind, parentGid, completed } = {}) {
+  if (parentGid !== undefined && parentGid !== null && parentGid !== "") {
+    if (projectKind) {
+      const error = new Error("A subtask stays on its parent: give parentGid or projectKind, not both.");
+      error.statusCode = 400;
+      throw error;
+    }
+    return createAsanaSubtask(config, { parentGid, name, notes, dueOn, completed });
+  }
+  if (completed !== undefined) {
+    const error = new Error("completed can only be set on a subtask (with parentGid).");
+    error.statusCode = 400;
+    throw error;
+  }
   const taskName = String(name || "").trim();
   const taskNotes = String(notes || "").trim();
   const due = validDueOn(dueOn);
@@ -440,7 +508,8 @@ function validDateTime(value) {
 
 // The seventh write: a change to one of the token owner's own to-dos - its name, its notes, a due date, or a
 // time block (startAt + dueAt) that reserves part of a day in Asana's calendar. A task assigned to anyone else,
-// or to no one (a project card), is refused with 403, so this can never edit a colleague's task.
+// or to no one (a project card), is refused with 403, so this can never edit a colleague's task. The one unassigned
+// task it accepts is a subtask whose parent is the owner's own to-do (what createAsanaSubtask makes).
 async function updateAsanaTask(config, { taskGid, name, notes, dueOn, startAt, dueAt } = {}) {
   const gid = String(taskGid || "").trim();
   const refuse = (message, statusCode = 400) => {
@@ -479,11 +548,17 @@ async function updateAsanaTask(config, { taskGid, name, notes, dueOn, startAt, d
   if (!Object.keys(data).length) throw refuse("Nothing to change.");
 
   const [task, profile] = await Promise.all([
-    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,assignee.gid" }),
+    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,assignee.gid,parent.gid" }),
     getAsanaConnectionProfile(config)
   ]);
-  const assigneeGid = String(task?.assignee?.gid || "");
-  if (!assigneeGid || !profile.gid || assigneeGid !== profile.gid) {
+  let ownerGid = String(task?.assignee?.gid || "");
+  // An unassigned subtask belongs to whoever owns its parent - the subtasks createAsanaSubtask makes are unassigned.
+  // A subtask assigned to someone else is still theirs, and refused.
+  if (!ownerGid && task?.parent?.gid) {
+    const parent = await asanaGet(config, `/tasks/${String(task.parent.gid)}`, { opt_fields: "gid,assignee.gid" });
+    ownerGid = String(parent?.assignee?.gid || "");
+  }
+  if (!ownerGid || !profile.gid || ownerGid !== profile.gid) {
     throw refuse("Only your own Asana to-dos can be changed here.", 403);
   }
   const response = await fetchWithTimeout(`${ASANA_API_BASE_URL}/tasks/${gid}?opt_fields=gid,name,due_on,due_at,start_at,permalink_url`, {

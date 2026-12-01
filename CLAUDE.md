@@ -1571,6 +1571,11 @@ workspace westpack.com):
   (added 2026-11-09, the user: "Du har min fulde tilladelse") creates a to-do **always assigned to the token's owner**
   - in My Tasks, or in one of the three projects when `projectKind` is given. The caller cannot choose the assignee,
   workspace or another project, so it can never fill a colleague's list. `tests/asana-task-create.test.js`.
+  With `parentGid` (2026-12-01, the user wanted research findings kept "som subtasks så vi bruger denne opgave som
+  database claude senere kan læse") it makes a **subtask of one of the owner's own to-dos**, unassigned so it stays off
+  My Tasks and out of the day plan, optionally `completed: true`. `asana_task_update` accepts such an unassigned
+  subtask too (its parent's owner owns it). First use: the retention findings on "HERO: Andet køb før jul"
+  (1221043393384333).
 - `POST /api/campaign/brain?action=asana_task_update` with `{ taskGid, name?, notes?, dueOn?, startAt?, dueAt? }` (added
   2026-11-26, to move a to-do and "reserve the whole day" for it) changes one of the token owner's **own** to-dos; a task
   assigned to anyone else or to no one (a project card) is 403. `startAt`/`dueAt` must carry an offset
