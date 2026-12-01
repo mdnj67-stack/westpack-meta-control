@@ -534,7 +534,8 @@ function renderPlanPointer() {
   return `<div class="wp-alert is-info agents-plan-pointer"><div><strong>${plan ? escapeHtml(plan.headline || "Din dag er planlagt") : "Din dag"}</strong>Dagsplanen, agent-opgaverne og knapperne, der starter dem, ligger i Kontrolrummet.</div><button class="wp-button is-secondary is-sm" type="button" data-agents-go="control">Åbn Kontrolrum</button></div>`;
 }
 
-function renderPlan() {
+// compact: in the Kontrolrum, whose own list above already holds the tasks an agent can take.
+function renderPlan({ compact = false } = {}) {
   const view = state.plan;
   const plan = view && !view.empty && !view.stale ? view.plan : null;
   const running = state.planRunning || ["writing", "applying"].includes(view?.phase);
@@ -555,8 +556,8 @@ function renderPlan() {
         ${plan.focus ? `<div class="agents-plan-focus"><p class="wp-eyebrow">Most value today</p><p><strong>${planTaskLink(plan.focus)}</strong></p>${plan.focus.why ? `<p class="agents-item-detail">${escapeHtml(plan.focus.why)}</p>` : ""}</div>` : ""}
         ${renderPlanTimeline(plan)}
         ${plan.overflow?.length ? `<p class="agents-plan-subhead">Today, but no time left for them</p>${renderPlanList(plan.overflow)}` : ""}
-        ${plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")} now</p><p class="wp-help">Tagged “🤖 Agent” in Asana: today's and the next days' tasks an agent can do. Tell Claude “tag agent-opgaverne”, and it does them and hands each back tagged “🤖 Agent: tjek” with a comment on what was done.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
-        ${plan.agentLater?.length ? `<details class="agents-plan-group"><summary>An agent could also take, later (${plan.agentLater.length})</summary><p class="wp-help">Not tagged: they are not planned for the next days. They are tagged when they move up.</p>${renderPlanList(plan.agentLater, { agent: true })}</details>` : ""}
+        ${!compact && plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")} now</p><p class="wp-help">Tagged “🤖 Agent” in Asana: today's and the next days' tasks an agent can do. Tell Claude “tag agent-opgaverne”, and it does them and hands each back tagged “🤖 Agent: tjek” with a comment on what was done.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
+        ${!compact && plan.agentLater?.length ? `<details class="agents-plan-group"><summary>An agent could also take, later (${plan.agentLater.length})</summary><p class="wp-help">Not tagged: they are not planned for the next days. They are tagged when they move up.</p>${renderPlanList(plan.agentLater, { agent: true })}</details>` : ""}
         ${plan.notes?.length ? `<p class="agents-plan-subhead">Worth knowing</p><ul class="agents-items">${plan.notes.map((note) => `<li class="agents-item"><p class="agents-item-detail">${escapeHtml(note)}</p></li>`).join("")}</ul>` : ""}
         ${groups.map((bucket) => `<details class="agents-plan-group"><summary>${escapeHtml(plan.labels?.[bucket] || bucket)} (${plan.buckets[bucket].length})</summary>${renderPlanList(plan.buckets[bucket])}</details>`).join("")}
         ${plan.unplanned?.length ? `<details class="agents-plan-group"><summary>Not planned (${plan.unplanned.length})</summary><p class="wp-help">The model left these out; they stay where they are.</p>${renderPlanList(plan.unplanned)}</details>` : ""}` : ""}
@@ -775,7 +776,7 @@ function renderControl() {
         <button class="wp-button" type="button" data-agents-action="start-prompt"${canStart ? "" : " disabled"}>Start agenten</button>
       </div>
     </section>
-    ${renderPlan()}
+    ${renderPlan({ compact: true })}
     ${finished.length ? `<details class="agents-plan-group"><summary>Tidligere kørsler (${finished.length})</summary><ul class="agents-items">${finished.map((run) => `<li class="agents-item"><div class="agents-item-head">${badge(RUN_STATUS, run.status)}<strong>${escapeHtml(run.title)}</strong><span class="agents-when">${escapeHtml(formatAgo(run.updatedAt))}</span></div></li>`).join("")}</ul></details>` : ""}`;
 }
 
