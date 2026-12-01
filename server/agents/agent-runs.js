@@ -247,6 +247,24 @@ function expireStale(run, { now = new Date() } = {}) {
   return touch({ ...run, status: "failed", error: "The PC agent stopped reporting (the PC may have slept or restarted). Start it again." }, now);
 }
 
+// The runner was stopped while Claude worked on a run (a restart, a log-off, a crash), so the run still reads "running"
+// with nobody on it. On its next start the runner puts its own such runs back in the queue - resumed in the same
+// conversation when Claude had saved one (`resumable`), else started again - rather than leaving them for expireStale.
+// The resume text is fixed and signed by the runner with the PC's key like any answer. A run recovered twice already
+// fails instead: something in it stops the runner, and a third try would only stop it again.
+const RESTART_TEXT = "Agent-runneren blev genstartet, mens du arbejdede, så din sidste handling er måske ikke blevet færdig. Tjek hvad der allerede er gjort (fx kommentarer på opgaven), og fortsæt hvor du slap. Gentag ikke noget, der allerede er sket.";
+const MAX_RECOVERIES = 2;
+
+function recoverRun(run, { host = "", resumable = false, sig = "" } = {}, { now = new Date() } = {}) {
+  if (!run || run.status !== "running" || !host || run.host !== clip(host, 80)) return null;
+  if (run.cancelRequested) return touch({ ...run, status: "cancelled", cancelRequested: false, resume: null, endedAt: now.toISOString() }, now);
+  if ((run.recovered || 0) >= MAX_RECOVERIES) {
+    return touch({ ...run, status: "failed", error: "The PC agent was restarted in the middle of this run three times. Start it again when the PC is steady.", endedAt: now.toISOString() }, now);
+  }
+  const resume = resumable && /^[0-9a-f]{64}$/i.test(String(sig || "")) ? { answer: RESTART_TEXT, sig: String(sig).toLowerCase(), source: "restart" } : null;
+  return touch({ ...run, status: "queued", resume, turnCostUsd: 0, recovered: (run.recovered || 0) + 1 }, now);
+}
+
 // The index is also the history the Kontrolrum shows per task (the user, 1/12: "se/overskue hvornår en agent har kørt
 // på en specifik opgave"), so it carries when the run started and ended, not only its status.
 function indexEntry(run) {
@@ -383,6 +401,8 @@ module.exports = {
   nextQueued,
   parseQuestion,
   progressLines,
+  recoverRun,
+  RESTART_TEXT,
   runPath,
   runnerState,
   sign,

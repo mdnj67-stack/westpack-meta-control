@@ -29,6 +29,7 @@
 //   POST run_answer        - { id, answer, sig } answer a run's question; it is queued again to resume
 //   POST run_cancel        - { id }   POST run_close - { id } (the user has looked at the result)
 //   POST runner_poll / runner_claim / runner_progress / runner_done - the PC runner (scripts/agent-runner.js)
+//   POST runner_orphans / runner_recover - on start, the runner queues again the runs it was stopped in the middle of
 //
 // Read-only towards Meta, Klaviyo and the stores. Nothing here pauses, edits, creates or sends. The writes outside
 // this app are all in the Asana token owner's own My Tasks: the morning brief's to-dos, and the day plan's order,
@@ -696,6 +697,24 @@ async function handleControlPost(action, body, config, now = new Date()) {
     if (next !== run) await writeAgentDoc(runs.runPath(run.id), next);
     const cancel = Boolean(await readAgentDoc(cancelPath(run.id)).catch(() => null));
     return [200, { ok: true, cancel }];
+  }
+  // On start, the runner asks which runs it left "running" (it was stopped mid-run) and puts each back in the queue.
+  if (action === "runner_orphans") {
+    const host = String(body.host || "").slice(0, 80);
+    const index = await readAgentDoc(runs.INDEX_PATH).catch(() => null);
+    const running = (index?.runs || []).filter((entry) => entry.status === "running");
+    const found = [];
+    for (const entry of running) {
+      const run = await readAgentDoc(runs.runPath(entry.id)).catch(() => null);
+      if (run && run.status === "running" && host && run.host === host) found.push({ id: run.id, sessionId: run.sessionId || "", title: run.title });
+    }
+    return [200, { ok: true, runs: found }];
+  }
+  if (action === "runner_recover") {
+    const next = runs.recoverRun(await readRun(body.id), body, { now });
+    if (!next) return [409, { error: "The run is not running on this PC." }];
+    await saveRun(next, config);
+    return [200, { ok: true, run: runs.describeRun(next) }];
   }
   if (action === "runner_done") {
     const next = runs.finishTurn(await readRun(body.id), body, { now });

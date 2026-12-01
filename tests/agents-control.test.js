@@ -147,3 +147,26 @@ test("the task in Asana shows one agent state at a time: can, queued, working, w
   assert.match(route, /await setAgentState\(config, gid, "done"\);/);
   assert.match(route, /if \(other !== state && has\.has\(gid\)\) await tagMyTask\(config, \{ task, meGid, tagGid: gid, remove: true \}\);/, "the other state tags come off");
 });
+
+test("a runner stopped mid-run puts its own runs back in the queue on its next start", () => {
+  const running = runs.claimRun(start().run, { now: at(1), host: "PC" });
+  assert.equal(runs.recoverRun(running, { host: "OTHER-PC", resumable: true, sig: "c".repeat(64) }), null, "only the PC that claimed it");
+  assert.equal(runs.recoverRun(start().run, { host: "PC" }), null, "only a run that reads running");
+
+  const sig = runs.sign(KEY, { id: ID, kind: "answer", taskGid: "", text: runs.RESTART_TEXT });
+  const resumed = runs.recoverRun(running, { host: "PC", resumable: true, sig }, { now: at(5) });
+  assert.equal(resumed.status, "queued");
+  assert.equal(resumed.resume.source, "restart");
+  assert.equal(runs.verify(KEY, { id: ID, kind: "answer", taskGid: "", text: resumed.resume.answer }, resumed.resume.sig), true, "signed like any answer");
+  assert.equal(runs.serverMade({ ...resumed, kind: "asana" }), false, "an Asana run resumed after a restart still needs the PC's signature");
+
+  const fresh = runs.recoverRun(running, { host: "PC", resumable: false, sig }, { now: at(5) });
+  assert.equal(fresh.resume, null, "no saved conversation: it starts again from its own signed start");
+
+  assert.equal(runs.recoverRun({ ...running, cancelRequested: true }, { host: "PC" }).status, "cancelled", "a stop asked for while it hung is honoured");
+  assert.equal(runs.recoverRun({ ...running, recovered: 2 }, { host: "PC", resumable: true, sig }).status, "failed", "a run that keeps stopping the runner is not retried forever");
+
+  const src = fs.readFileSync(path.join(__dirname, "..", "scripts", "agent-runner.js"), "utf8");
+  const main = src.slice(src.indexOf("async function main"));
+  assert.ok(main.indexOf("recoverOrphans(key)") > 0 && main.indexOf("recoverOrphans(key)") < main.indexOf("for (;;)"), "before the first poll");
+});

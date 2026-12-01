@@ -26,7 +26,7 @@ process.chdir(ROOT);
 const { getConfig } = require("../server/lib/config");
 const runs = require("../server/agents/agent-runs");
 
-const VERSION = "1";
+const VERSION = "2";
 const BASE = (process.env.AGENT_RUNNER_BASE || "https://project-4fcxa.vercel.app").replace(/\/+$/, "");
 const HOME_DIR = path.join(os.homedir(), ".westpack-agent-runner");
 const KEY_FILE = path.join(HOME_DIR, "key");
@@ -124,8 +124,9 @@ function runClaude(job) {
   return new Promise((resolve) => {
     const resume = Boolean(job.resume);
     const common = ["--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--max-budget-usd", BUDGET_USD, "--append-system-prompt", runs.RUNNER_RULES];
+    const words = job.resume?.source === "restart" ? job.resume.answer : `Brugerens svar: ${job.resume?.answer}`;
     const args = resume
-      ? ["-p", `Brugerens svar: ${job.resume.answer}`, "--resume", job.sessionId || job.id, ...common]
+      ? ["-p", words, "--resume", job.sessionId || job.id, ...common]
       : ["-p", runs.buildRunPrompt(job), "--session-id", job.id, ...common];
     const child = spawn(CLAUDE, args, { cwd: ROOT, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: cleanEnv({ WESTPACK_AGENT_RUN: job.id }) });
     current = { id: job.id, child, cancelled: false };
@@ -228,6 +229,26 @@ async function handle(job, key) {
   log(`run ${job.id}: ${done.status}${outcome.cost !== undefined ? ` ($${Number(outcome.cost).toFixed(2)})` : ""}`);
 }
 
+// Where Claude Code keeps a conversation started in this repository (its folder is the path with every other character
+// than a letter, digit or dash turned into a dash).
+function sessionFile(id) {
+  return path.join(os.homedir(), ".claude", "projects", ROOT.replace(/[^A-Za-z0-9-]/g, "-"), `${id}.jsonl`);
+}
+
+// A runner stopped in the middle of a run (restart, log-off, crash) left it "running" with nobody on it. Before the first
+// poll, each such run of this PC goes back in the queue: resumed in the same conversation when Claude saved one, with a
+// fixed text signed by this PC's key, else started again from its own signed start.
+async function recoverOrphans(key) {
+  const answer = await request("runner_orphans", { host: os.hostname() });
+  for (const orphan of answer.runs || []) {
+    const conversation = orphan.sessionId || orphan.id;
+    const resumable = fs.existsSync(sessionFile(conversation));
+    const sig = runs.sign(key, { id: orphan.id, kind: "answer", taskGid: "", text: runs.RESTART_TEXT });
+    const out = await request("runner_recover", { id: orphan.id, host: os.hostname(), resumable, sig }).catch((error) => ({ error }));
+    log(`run ${orphan.id}: ${out.error ? `not recovered - ${out.error.message}` : `left by a stopped runner, queued again (${resumable ? "resumes its conversation" : "starts again"}) - ${out.run?.status}`}`);
+  }
+}
+
 // The poll keeps running while a run works, so biblen sees the runner as here and busy, and a cancel arrives.
 let working = false;
 async function poll(key, { wait = false } = {}) {
@@ -259,6 +280,7 @@ async function main() {
   }
   if (!takeLock()) return;
   log(`runner ${VERSION} started (pid ${process.pid}, ${BASE})`);
+  await recoverOrphans(key).catch((error) => log(`recover: ${error.message}`));
   for (;;) {
     try {
       await poll(key);
