@@ -16,9 +16,17 @@
 //   POST brief_run         - "Run again now": read every source afresh and write the brief at once
 //   POST brief_local       - { calendar, mail, heldBack, readAt } from the user's computer, then a tick
 //   POST brief_settings    - { createTasks } whether the to-dos go into Asana
+//   GET  my_tasks          - the token owner's My Tasks as Asana has it (sections, order, open tasks)
+//   GET  day_plan          - today's day plan, as the page shows it (the cron makes it after the brief)
+//   POST day_plan_run      - "Planlæg dagen igen": read My Tasks afresh and plan at once
+//   POST day_plan_tick     - the page following a plan being made or written to Asana: starts nothing new
+//   POST day_plan_settings - { applyToAsana, workdayStart, workdayEnd, lunchStart, lunchEnd }
+//   POST agent_task_done   - { taskGid, comment } an agent (a Claude session) has done a task tagged "🤖 Agent":
+//                            the comment goes on the task and the tag becomes "🤖 Agent: tjek" for the user to check
 //
-// Read-only towards Meta, Klaviyo and the stores. Nothing here pauses, edits, creates or sends. The one write
-// outside this app is the morning brief's to-dos, in the Asana token owner's own My Tasks.
+// Read-only towards Meta, Klaviyo and the stores. Nothing here pauses, edits, creates or sends. The writes outside
+// this app are all in the Asana token owner's own My Tasks: the morning brief's to-dos, and the day plan's order,
+// dates, agent tag and one comment per tagged task (server/agents/day-plan.js says what it never does).
 
 const fs = require("fs");
 const path = require("path");
@@ -31,18 +39,31 @@ const { redisCommand } = require("../server/campaign/agent-store");
 const {
   getHistoricalStoreProfile,
   readAgentEmailChecks,
+  readAgentDayPlan,
   readAgentMorningBrief,
   readAgentWatchdog,
   readNightlySnapshotTimes,
   readSubjectLineHistory,
   writeAgentEmailChecks,
+  writeAgentDayPlan,
   writeAgentMorningBrief,
   writeAgentWatchdog
 } = require("../server/meta/historical-store");
 const { CHECKS, CHECK_DESCRIPTIONS, runWatchdog, withMute, withoutMute } = require("../server/agents/watchdog");
 const { MARKET_LANGUAGE, REVIEW_SCHEMA, analyseEmailHtml, buildReviewInput, finalizeReview } = require("../server/agents/email-check");
 const { copenhagen, describeBrief, rollOver, runBriefTick, sanitizeLocal } = require("../server/agents/morning-brief");
-const { asanaGet, collectAsanaPages, createAsanaTask, readMyTasks } = require("../server/lib/asana");
+const {
+  asanaGet,
+  collectAsanaPages,
+  commentOnMyTask,
+  createAsanaTask,
+  ensureAsanaTag,
+  placeMyTask,
+  readMyTasks,
+  setMyTaskDates,
+  tagMyTask
+} = require("../server/lib/asana");
+const dayPlan = require("../server/agents/day-plan");
 const { resolveObjectiveGroup } = require("../server/meta/budget-allocation");
 const { buildMarketEntries, familyKeyForCampaign } = require("../server/klaviyo/subject-line-history");
 const surveyStore = require("../server/survey/survey-store");
@@ -404,6 +425,64 @@ async function tickBrief(config, scope, prepare = null) {
   return describeBrief(changed ? doc : stored, now);
 }
 
+// ---------------------------------------------------------------------------------------------
+// The day plan (server/agents/day-plan.js): after the brief, from the same cron and the same page.
+
+function planDeps(config) {
+  const asanaReady = Boolean(config.asanaAccessToken);
+  return {
+    readMyTasks: () => {
+      if (!asanaReady) throw new Error("Asana er ikke sat op her.");
+      return readMyTasks(config);
+    },
+    startJob: ({ input, schemaName, schema }) => startStructured(config, { input, schemaName, schema, reasoningEffort: "high", writing: true }),
+    readJob: (id) => readStructured(config, id),
+    claim: async (doc) => {
+      await writeAgentDayPlan(doc);
+      const stored = await readAgentDayPlan();
+      return stored?.job?.claim?.id === doc.job?.claim?.id;
+    },
+    place: (args) => placeMyTask(config, args),
+    dates: (args) => setMyTaskDates(config, args),
+    ensureTag: (args) => ensureAsanaTag(config, args),
+    tag: (args) => tagMyTask(config, args),
+    comment: (args) => commentOnMyTask(config, args)
+  };
+}
+
+async function tickPlan(config, scope) {
+  const now = new Date();
+  const [stored, briefDoc] = await Promise.all([readAgentDayPlan().catch(() => null), readAgentMorningBrief().catch(() => null)]);
+  const { doc, changed } = await dayPlan.runPlanTick({ deps: planDeps(config), doc: stored, briefDoc, now, scope });
+  if (changed && doc) await writeAgentDayPlan(doc);
+  return dayPlan.describePlan(changed ? doc : stored, now);
+}
+
+// A Claude session has done a task the plan tagged: its comment goes on the task, "🤖 Agent" comes off and
+// "🤖 Agent: tjek" goes on, so the user sees it is back with them. Only a task assigned to the token owner.
+async function markAgentTaskDone(config, { taskGid, comment }) {
+  const gid = String(taskGid || "").trim();
+  if (!/^\d+$/.test(gid)) {
+    const error = new Error("Give the task's gid.");
+    error.statusCode = 400;
+    throw error;
+  }
+  const [me, raw] = await Promise.all([
+    asanaGet(config, "/users/me", { opt_fields: "gid,workspaces.gid" }),
+    asanaGet(config, `/tasks/${gid}`, { opt_fields: "gid,name,assignee.gid,tags.gid,tags.name,permalink_url" })
+  ]);
+  const meGid = String(me?.gid || "");
+  const workspaceGid = String(me?.workspaces?.[0]?.gid || "");
+  const task = { gid, assigneeGid: String(raw?.assignee?.gid || "") };
+  const text = String(comment || "").trim();
+  if (text) await commentOnMyTask(config, { task, meGid, text: `🤖 Agenten er færdig: ${text}` });
+  const agentTag = (raw?.tags || []).find((tag) => tag?.name === dayPlan.AGENT_TAG);
+  if (agentTag) await tagMyTask(config, { task, meGid, tagGid: String(agentTag.gid), remove: true });
+  const done = await ensureAsanaTag(config, { workspaceGid, name: dayPlan.AGENT_DONE_TAG, color: dayPlan.AGENT_DONE_TAG_COLOR });
+  await tagMyTask(config, { task, meGid, tagGid: done.gid });
+  return { gid, name: String(raw?.name || ""), url: String(raw?.permalink_url || ""), tag: dayPlan.AGENT_DONE_TAG };
+}
+
 function briefSummary(view) {
   if (!view || view.empty) return null;
   const todos = view.brief?.todos || [];
@@ -433,7 +512,9 @@ module.exports = async (req, res) => {
     if (action === "brief_tick" && req.method === "GET") {
       if (!isAuthorizedCronRequest(req, config)) return sendJson(res, 401, { error: "The scheduled run needs the cron secret." });
       const view = await tickBrief(config, "cron");
-      return sendJson(res, 200, { ok: true, brief: briefSummary(view) });
+      // The day plan follows the brief in the same request; a plan that fails never fails the brief's tick.
+      const plan = await tickPlan(config, "cron").catch((error) => ({ error: String(error?.message || error) }));
+      return sendJson(res, 200, { ok: true, brief: briefSummary(view), plan: plan ? { phase: plan.phase, error: plan.error || "", day: plan.day } : null });
     }
     if (!requireAuth(req, res, config)) return;
 
@@ -451,6 +532,7 @@ module.exports = async (req, res) => {
           store: getHistoricalStoreProfile()
         });
       }
+      if (action === "day_plan") return sendJson(res, 200, { ok: true, plan: dayPlan.describePlan(await readAgentDayPlan().catch(() => null)) });
       if (action === "my_tasks") {
         if (!config.asanaAccessToken) return sendJson(res, 503, { error: "Asana is not set up here." });
         const mine = await readMyTasks(config);
@@ -492,6 +574,16 @@ module.exports = async (req, res) => {
       });
       return sendJson(res, 200, { ok: true, brief });
     }
+    if (action === "day_plan_run") return sendJson(res, 200, { ok: true, plan: await tickPlan(config, "manual") });
+    if (action === "day_plan_tick") return sendJson(res, 200, { ok: true, plan: await tickPlan(config, "page") });
+    if (action === "day_plan_settings") {
+      const now = new Date();
+      const stored = dayPlan.rollOver(await readAgentDayPlan().catch(() => null), dayPlan.zoned(now).day);
+      stored.settings = dayPlan.sanitizeSettings(body, stored.settings);
+      await writeAgentDayPlan(stored);
+      return sendJson(res, 200, { ok: true, plan: dayPlan.describePlan(stored, now) });
+    }
+    if (action === "agent_task_done") return sendJson(res, 200, { ok: true, task: await markAgentTaskDone(config, body) });
     if (action === "brief_settings") {
       const now = new Date();
       const stored = rollOver(await readAgentMorningBrief().catch(() => null), copenhagen(now).day);

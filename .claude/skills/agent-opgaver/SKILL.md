@@ -1,0 +1,43 @@
+---
+name: agent-opgaver
+description: Work the user's Asana tasks that the day plan tagged "🤖 Agent" - list them with what the agent would do, do the ones the user picks (or all of them on "tag agent-opgaverne" / "kør agent-opgaverne"), and hand each back with a comment and the tag "🤖 Agent: tjek". Use when the user asks for that, or asks what an agent can take off their list.
+---
+
+# Agent tasks from the day plan
+
+The day plan (`server/agents/day-plan.js`, Agents → Morning brief → "Your day" in biblen) reads the user's Asana My Tasks every
+weekday morning and puts the tag **🤖 Agent** on tasks an AI agent can do, with one comment saying what. This skill is the
+agent: it does those tasks when the user says so, and hands each back for the user to check. It never closes a task - the
+user ticks it off.
+
+## 1. Read the tagged tasks
+
+Log in to production the way `smoke-local.js` does (POST `/api/auth/login` with the password from the config), then:
+
+- `GET /api/agents?action=my_tasks` - every open task in My Tasks; take those whose `tags` include `🤖 Agent`
+  (not `🤖 Agent: tjek` - those are already back with the user).
+- `GET /api/agents?action=day_plan` - `plan.agentTasks[]` has `agentWhat` (what the agent would do) and `agent`
+  (`full` = the whole task, `partial` = the main work; the user still decides, approves or sends something).
+
+Show the user the list: name, due date, what the agent would do. Unless they said "all of them", ask which to take.
+
+## 2. Do each task
+
+- Read the task (its notes; for a campaign card its subtasks and Korrektur comments via
+  `GET /api/campaign/brain?action=asana_task&taskGid=…&comments=true`) and the CLAUDE.md section and memory notes
+  for that area before starting. Use the tools and pipelines that already exist (W48/W49 versioning recipe, the
+  subject line generator, the survey kit, the Meta read scripts) rather than new ones.
+- The standing rules hold: ads are built PAUSED and never switched on; emails are drafts, never sent or scheduled;
+  the webshop is never changed; no discounts, no double opt-in; choices that are the user's taste (which subject
+  line, which image) are prepared as options, not made.
+- Work one task at a time and tell the user as each finishes.
+
+## 3. Hand it back
+
+`POST /api/agents?action=agent_task_done` with `{ "taskGid": "…", "comment": "…" }`. The comment (Danish, short)
+says what was done, where it is (Klaviyo draft names, file paths, links) and what the user must check or decide.
+The route puts the comment on the task, removes `🤖 Agent` and adds `🤖 Agent: tjek`. It only works on the token
+owner's own tasks.
+
+If a task turns out not to be agent work after all, leave its tag, do not call `agent_task_done`, and tell the user
+why - the next day plan reads the list again.

@@ -16,6 +16,10 @@ const state = {
   briefError: "",
   briefRunning: false,
   briefTimer: null,
+  plan: null,
+  planError: "",
+  planRunning: false,
+  planTimer: null,
   watchdog: null,
   watchdogError: "",
   running: false,
@@ -431,7 +435,7 @@ function renderBrief() {
     return;
   }
   if (view.empty) {
-    node.innerHTML = `${state.briefError ? `<div class="wp-alert is-danger"><div><strong>The run did not finish</strong>${escapeHtml(state.briefError)}</div></div>` : ""}<div class="wp-state"><p class="wp-state-title">No brief yet</p><p class="wp-state-body">The first one is read from 06:00 on the next weekday, or now if you run it.</p></div>`;
+    node.innerHTML = `${state.briefError ? `<div class="wp-alert is-danger"><div><strong>The run did not finish</strong>${escapeHtml(state.briefError)}</div></div>` : ""}<div class="wp-state"><p class="wp-state-title">No brief yet</p><p class="wp-state-body">The first one is read from 06:00 on the next weekday, or now if you run it.</p></div>${renderPlan()}`;
     return;
   }
   const brief = view.brief;
@@ -445,6 +449,7 @@ function renderBrief() {
       <h3 class="agents-brief-headline">${escapeHtml(brief.headline)}</h3>
       ${brief.day ? `<p class="agents-brief-day">${escapeHtml(brief.day)}</p>` : ""}
     </div>` : ""}
+    ${renderPlan()}
     ${renderBriefStatus(view)}
     ${brief ? `
     <section class="wp-section">
@@ -467,6 +472,142 @@ function renderBrief() {
       <ul class="agents-items">${view.calendar.map((event) => `<li class="agents-item"><div class="agents-item-head"><strong>${escapeHtml(event.subject)}</strong><span class="agents-when">${escapeHtml(event.start.slice(0, 10) === view.day ? "" : formatDay(event.start.slice(0, 10), SHORT_DAY))} ${event.allDay ? "All day" : `${escapeHtml(event.start.slice(11, 16))}-${escapeHtml(event.end.slice(11, 16))}`}</span></div>${event.location ? `<p class="agents-item-meta">${escapeHtml(event.location)}</p>` : ""}</li>`).join("")}</ul>
     </section>` : ""}
     ${renderBriefSources(view)}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The day plan: My Tasks sorted, today's tasks in time, and what an agent can take (server/agents/day-plan.js)
+
+const AGENT_FIT = {
+  full: { label: "Agent can do it", tone: "is-success" },
+  partial: { label: "Agent can do most", tone: "is-info" }
+};
+const PLAN_GROUPS = ["next", "later", "parked", "looks_done", "locked"];
+
+function planTaskLink(task) {
+  return externalLink(task.url, task.name || "(task no longer in My Tasks)");
+}
+
+function renderPlanStatus(view) {
+  if (state.planError) return `<div class="wp-alert is-danger"><div><strong>The day plan did not finish</strong>${escapeHtml(state.planError)}</div></div>`;
+  if (!view || view.empty || view.stale) return '<div class="wp-alert is-info"><div><strong>Not planned yet today</strong>The day is planned after the morning brief on weekdays, or now if you press Plan the day.</div></div>';
+  if (view.phase === "idle") return '<div class="wp-alert is-info"><div><strong>Not planned yet today</strong>It is planned after the morning brief, or now if you press Plan the day.</div></div>';
+  if (view.phase === "writing") return `<div class="wp-alert is-info agents-review-running"><div><strong><span class="wp-spinner"></span> Planning your day</strong>Reading ${plural(view.taskCount || 0, "open task", "open tasks")} in My Tasks. Usually two to four minutes.</div></div>`;
+  if (view.phase === "applying") return `<div class="wp-alert is-info agents-review-running"><div><strong><span class="wp-spinner"></span> Writing the plan to Asana</strong>${view.asana.done} of ${view.asana.writes} changes so far.</div></div>`;
+  if (view.phase === "failed") return `<div class="wp-alert is-danger"><div><strong>The day could not be planned</strong>${escapeHtml(view.error || "")} It is tried again on the next run.</div></div>`;
+  if (view.asana?.failed) return `<div class="wp-alert is-warning"><div><strong>${plural(view.asana.failed, "change", "changes")} could not be written to Asana</strong>The rest of the plan is in place. Plan the day again to retry.</div></div>`;
+  return "";
+}
+
+function renderPlanTimeline(plan) {
+  const rows = [
+    ...(plan.meetings || []).map((slot) => ({ start: slot.start, end: slot.end, html: `<td colspan="2" class="agents-plan-busy">${escapeHtml(slot.kind === "lunch" ? "Lunch" : slot.title || "Meeting")}</td>` })),
+    ...(plan.blocks || []).map((block) => ({
+      start: block.start,
+      end: block.end,
+      html: `<td>${planTaskLink(block)}${block.why ? `<p class="agents-item-meta">${escapeHtml(block.why)}</p>` : ""}</td><td>${block.agent && block.agent !== "none" ? badge(AGENT_FIT, block.agent) : ""}${block.fixed ? ' <span class="wp-status">Set before</span>' : ""}</td>`
+    }))
+  ].sort((left, right) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end));
+  if (!rows.length) return '<div class="wp-state"><p class="wp-state-title">Nothing in time today</p></div>';
+  return `<div class="wp-table-wrap"><table class="wp-table agents-table agents-plan-timeline"><thead><tr><th>Time</th><th>Task</th><th></th></tr></thead><tbody>${rows.map((row) => `<tr><td class="agents-plan-time">${escapeHtml(row.start)}-${escapeHtml(row.end)}</td>${row.html}</tr>`).join("")}</tbody></table></div>`;
+}
+
+function renderPlanList(tasks = [], { agent = false } = {}) {
+  return `<ul class="agents-items">${tasks.map((task) => `
+    <li class="agents-item">
+      <div class="agents-item-head">${agent ? badge(AGENT_FIT, task.agent) : ""}<strong>${planTaskLink(task)}</strong>${task.due ? `<span class="agents-when">Due ${escapeHtml(formatDay(task.due, SHORT_DAY))}</span>` : ""}</div>
+      ${agent && task.agentWhat ? `<p class="agents-item-detail">${escapeHtml(task.agentWhat)}</p>` : task.why ? `<p class="agents-item-detail">${escapeHtml(task.why)}</p>` : ""}
+      ${agent ? `<p class="agents-item-meta">${task.tagged ? "Tagged “🤖 Agent” in Asana" : "Not tagged yet"}</p>` : ""}
+    </li>`).join("")}</ul>`;
+}
+
+function renderPlan() {
+  const view = state.plan;
+  const plan = view && !view.empty && !view.stale ? view.plan : null;
+  const running = state.planRunning || ["writing", "applying"].includes(view?.phase);
+  const settings = view?.settings || {};
+  const groups = plan ? PLAN_GROUPS.filter((bucket) => plan.buckets?.[bucket]?.length) : [];
+  return `
+    <section class="wp-section agents-plan">
+      <div class="wp-section-header">
+        <div>
+          <h3 class="wp-section-title">Your day</h3>
+          <p class="wp-section-description">${plan ? `Planned ${escapeHtml(formatAgo(plan.writtenAt))} from ${plural(view.taskCount || 0, "open task", "open tasks")} in My Tasks.` : "The agent goes through My Tasks, puts each task in your sections in order, lays today's into time around meetings and lunch, and tags what an agent can take."} It never closes, deletes or renames a task, never moves a deadline that has not passed, and leaves your own sections (ideas, Julie's) where they are.</p>
+        </div>
+        <button class="wp-button is-secondary is-sm" type="button" data-agents-action="plan-run"${running ? " disabled" : ""}>${state.planRunning ? "Starting" : "Plan the day"}</button>
+      </div>
+      ${renderPlanStatus(view)}
+      ${plan ? `
+        ${plan.headline ? `<p class="agents-plan-headline">${escapeHtml(plan.headline)}</p>` : ""}
+        ${plan.focus ? `<div class="agents-plan-focus"><p class="wp-eyebrow">Most value today</p><p><strong>${planTaskLink(plan.focus)}</strong></p>${plan.focus.why ? `<p class="agents-item-detail">${escapeHtml(plan.focus.why)}</p>` : ""}</div>` : ""}
+        ${renderPlanTimeline(plan)}
+        ${plan.overflow?.length ? `<p class="agents-plan-subhead">Today, but no time left for them</p>${renderPlanList(plan.overflow)}` : ""}
+        ${plan.agentTasks?.length ? `<p class="agents-plan-subhead">An agent can take ${plural(plan.agentTasks.length, "task", "tasks")}</p><p class="wp-help">Tell Claude “tag agent-opgaverne”, and it does them and hands each back tagged “🤖 Agent: tjek” with a comment on what was done.</p>${renderPlanList(plan.agentTasks, { agent: true })}` : ""}
+        ${plan.notes?.length ? `<p class="agents-plan-subhead">Worth knowing</p><ul class="agents-items">${plan.notes.map((note) => `<li class="agents-item"><p class="agents-item-detail">${escapeHtml(note)}</p></li>`).join("")}</ul>` : ""}
+        ${groups.map((bucket) => `<details class="agents-plan-group"><summary>${escapeHtml(plan.labels?.[bucket] || bucket)} (${plan.buckets[bucket].length})</summary>${renderPlanList(plan.buckets[bucket])}</details>`).join("")}
+        ${plan.unplanned?.length ? `<details class="agents-plan-group"><summary>Not planned (${plan.unplanned.length})</summary><p class="wp-help">The model left these out; they stay where they are.</p>${renderPlanList(plan.unplanned)}</details>` : ""}` : ""}
+      <div class="agents-brief-settings">
+        <label class="wp-check"><input type="checkbox" data-agents-plan-setting="applyToAsana"${settings.applyToAsana !== false ? " checked" : ""}> Write the plan to my Asana (order, today's times, agent tag)</label>
+        <span class="wp-help">Working day ${escapeHtml(settings.workdayStart || "08:00")}-${escapeHtml(settings.workdayEnd || "16:00")}, lunch ${escapeHtml(settings.lunchStart || "12:00")}-${escapeHtml(settings.lunchEnd || "12:30")}.${view?.asana?.writes ? ` ${view.asana.done} of ${view.asana.writes} changes written today.` : ""}</span>
+      </div>
+      ${view?.log?.length && !view.stale ? `<details class="agents-log"><summary>What the plan did</summary><ul>${view.log.slice().reverse().map((entry) => `<li>${escapeHtml(formatClockTime(entry.at))} ${escapeHtml(entry.event)}</li>`).join("")}</ul></details>` : ""}
+    </section>`;
+}
+
+function followPlan() {
+  clearTimeout(state.planTimer);
+  state.planTimer = null;
+  if (!["writing", "applying"].includes(state.plan?.phase)) return;
+  state.planTimer = setTimeout(async () => {
+    try {
+      const payload = await callAgents("day_plan_tick", { method: "POST", body: {} });
+      state.plan = payload.plan;
+      state.planError = "";
+    } catch (error) {
+      state.planError = error.message;
+    }
+    if (state.view === "brief") renderBrief();
+    followPlan();
+  }, BRIEF_POLL_MS);
+}
+
+async function loadPlan() {
+  try {
+    const payload = await callAgents("day_plan");
+    state.plan = payload.plan;
+    state.planError = "";
+  } catch (error) {
+    state.planError = error.message;
+  }
+  if (state.view === "brief") renderBrief();
+  followPlan();
+}
+
+async function runPlanNow() {
+  if (state.planRunning) return;
+  state.planRunning = true;
+  state.planError = "";
+  renderBrief();
+  try {
+    const payload = await callAgents("day_plan_run", { method: "POST", body: {} });
+    state.plan = payload.plan;
+  } catch (error) {
+    state.planError = error.message;
+  } finally {
+    state.planRunning = false;
+    renderBrief();
+    followPlan();
+  }
+}
+
+async function setPlanSetting(applyToAsana) {
+  try {
+    const payload = await callAgents("day_plan_settings", { method: "POST", body: { applyToAsana } });
+    state.plan = payload.plan;
+    state.planError = "";
+  } catch (error) {
+    state.planError = error.message;
+  }
+  renderBrief();
 }
 
 function followBrief() {
@@ -937,6 +1078,10 @@ function handleClick(event) {
     runBriefNow();
     return;
   }
+  if (target.closest('[data-agents-action="plan-run"]')) {
+    runPlanNow();
+    return;
+  }
   const draft = target.closest("[data-agents-mute-draft]");
   if (draft) {
     state.muteDraft = draft.dataset.agentsMuteDraft;
@@ -987,6 +1132,11 @@ function handleInput(event) {
     if (event.type === "change") setBriefSetting(Boolean(setting.checked));
     return;
   }
+  const planSetting = event.target instanceof Element ? event.target.closest("[data-agents-plan-setting]") : null;
+  if (planSetting) {
+    if (event.type === "change") setPlanSetting(Boolean(planSetting.checked));
+    return;
+  }
   const field = event.target instanceof Element ? event.target.closest("[data-agents-field]") : null;
   if (!field) return;
   const name = field.dataset.agentsField;
@@ -1033,6 +1183,7 @@ export function showAgentsView(view = "overview") {
   } else if (state.view === "brief") {
     renderBrief();
     loadBrief();
+    loadPlan();
   } else if (state.view === "watchdog") {
     renderWatchdog();
     loadWatchdog();

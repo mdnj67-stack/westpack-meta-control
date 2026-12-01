@@ -227,8 +227,9 @@ Asked for after the Content Agent was removed: "en helt ny ting i menuen omkring
 hjælpe mig". The design rule, from the critique that ended the Content Agent: **agents here watch
 and check; they never produce or change anything.** Their value is attention saved - a watchdog
 that says "nothing needs you" is worth more than one more draft to read. Nothing under Agents
-writes to Meta, Klaviyo or the stores; the only writes are a mute, in this app's own store, and the
-morning brief's to-dos in the user's own Asana My Tasks (asked for by the user, switchable on the page).
+writes to Meta, Klaviyo or the stores; the only writes are a mute, in this app's own store, the
+morning brief's to-dos in the user's own Asana My Tasks, and the day plan's order, dates and agent tag there
+(both asked for by the user, both switchable on the page).
 
 Files: `api/agents.js` (`?action=` dispatch), `server/agents/watchdog.js`,
 `server/agents/email-check.js`, `src/agents.js`, the `agents-product-panel` in `index.html`, the
@@ -337,6 +338,38 @@ pure where possible), `brief*` actions in `api/agents.js`, the "Morning brief" v
   before creating, open tasks touched since midnight with the same name are reused. Finishing a job takes a claim in
   the document (`deps.claim`, write + read back) so the cron and the page cannot both create. Due today, or "this
   week" on the source's own deadline / two working days. Notes end "Fra Morgenbriefen i biblen ...".
+
+### Day plan (2026-12-01)
+
+Asked for after the user's day was planned by hand into Asana: "Vil du sortere min my task's ... et system som får ai
+agent til at gennemgå min my tasks i asana og ligesom 'styrer' min dag ... scanne om der er noget i min asana en ai agent
+kan lave og i så fald skal den sætte et tag på". `server/agents/day-plan.js` (rules, pure where possible), the My Tasks
+read and writes in `server/lib/asana.js` (`readMyTasks`, `placeMyTask`, `setMyTaskDates`, `ensureAsanaTag`, `tagMyTask`,
+`commentOnMyTask`), `day_plan*` + `my_tasks` + `agent_task_done` in `api/agents.js`, "Your day" at the top of the Morning
+brief view (`renderPlan` in `src/agents.js`), Blob `agents/day-plan.json`. Tests: `tests/agents-day-plan.test.js`.
+The Claude side is the skill `.claude/skills/agent-opgaver/` ("tag agent-opgaverne").
+
+- **It runs after the brief, in the same cron request** (`brief_tick` then `tickPlan`): once the brief is done, or from
+  07:45, until 10:30, weekdays; "Plan the day" runs it at once. The model (`CONTENT_AGENT_MODEL`, high, background job)
+  gets every open task (name, deadline, section, project, notes start) and the brief's calendar and to-dos, and returns
+  each task's bucket, order, minutes, why, and whether an agent can take it (`full` / `partial` / `none`, with what).
+  `AGENT_CAN` / `AGENT_CANNOT` describe what agents here really do; keep them in step with this file.
+- **It uses the user's own sections and makes none.** My Tasks (read 1/12, 125 open, 95 undated): "🔥 Today", "⏭️ Next
+  (1–5 dage)", "⚙️ Lang tid", "📦Parkering" are the buckets today/next/later/parked (matched by name, emoji and tabs
+  ignored). "🧠 Idéer / Brainstorm" and "To do: Julie" are **locked**: nothing in them is moved or dated, only tagged.
+  "looks_done" is a suggestion in biblen; such a task is not moved.
+- **Times are code, not model.** `scheduleDay` lays today's tasks in plan order into the free time from now, around the
+  calendar, lunch and blocks already set (those stay exactly as they are). What does not fit stays today without a time.
+- **Dates:** a deadline that has not passed is never moved. A time block (start_at/due_at) is set only on a task whose
+  deadline is today, past or absent; a task pulled into today from a later deadline gets `start_on` = today and keeps it.
+  Past deadlines move to the next workday (next) or a week on (later); parked and looks-done tasks keep theirs. No date is
+  invented for an undated task outside today.
+- **The tag means an agent can take it, not that one is working on it.** "🤖 Agent" plus one comment (once per task,
+  `ledger`) saying what; a tag the user set is never removed. When a Claude session has done it, `agent_task_done` comments,
+  swaps to "🤖 Agent: tjek", and the user ticks it off. Nothing here completes, deletes, renames or edits a description;
+  every write refuses a task whose assignee is not the token owner (a test reads the source for both).
+- Writes have stable ids and continue on the next tick after the 200 s budget; a plan is written to Asana in the same
+  request that finishes it when there is time. "Write the plan to my Asana" on the page switches all writes off.
 
 Candidates for the next agents, not built: Asana "Review" creative -> paused ad in Placeholder;
 the Monday Meta status and ad-swap analysis (now local scripts mailed via Outlook) as in-app agents.
