@@ -126,3 +126,20 @@ test("the routes are dispatched behind the session check and before the OpenAI c
   }
   assert.match(source, /"asana_users"/);
 });
+
+test("a spreadsheet can be attached to the owner's own task outside the app's projects", async () => {
+  const original = global.fetch; const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const href = String(url); const method = options.method || "GET"; calls.push({ href, method });
+    const ok = (data) => new Response(JSON.stringify({ data }), { status: 200 });
+    if (href.includes("/users/me")) return ok({ gid: "42" });
+    if (href.includes("/tasks/")) return ok({ gid: "901", name: "Spørgsmål 10", assignee: null, projects: [{ gid: "800" }] });
+    if (href.includes("/projects/800")) return ok({ gid: "800", owner: { gid: "42" } });
+    if (href.includes("/attachments")) return ok({ gid: "881", name: "belæg.xlsx", size: 3 });
+    return ok({});
+  };
+  try {
+    const a = await attachFileToAsanaTask(config, { taskGid: "901", fileName: "belæg.xlsx", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("abc") });
+    assert.equal(a.gid, "881");
+  } finally { global.fetch = original; }
+});

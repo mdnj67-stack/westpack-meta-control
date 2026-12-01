@@ -871,7 +871,7 @@ async function createAsanaContentRequest(config, { name, notes, dueOn, section =
 // The fourth write: a file attached to a task in one of the app's projects (a preview video on a content request,
 // for example). The request body is the file itself, so it is held to what a Vercel function accepts.
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
-const ATTACHMENT_TYPES = new Set(["video/mp4", "video/quicktime", "image/jpeg", "image/png", "application/pdf"]);
+const ATTACHMENT_TYPES = new Set(["video/mp4", "video/quicktime", "image/jpeg", "image/png", "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv"]);
 
 // mineOnly (an agent run): only on the token owner's own task - a file on a colleague's task waits for the user, as a
 // comment does.
@@ -887,10 +887,12 @@ async function attachFileToAsanaTask(config, { taskGid, fileName, contentType, b
   if (buffer.length > MAX_ATTACHMENT_BYTES) refuse(`The file can be at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB.`, 413);
   const allowed = new Set(Object.keys(ASANA_PROJECT_KINDS).map((kind) => resolveAsanaProjectGid(config, kind).projectGid).filter(Boolean));
   const [task, me] = await Promise.all([
-    asanaGet(config, `/tasks/${normalizedTaskGid}`, { opt_fields: "gid,name,projects.gid,assignee.gid" }),
-    mineOnly ? asanaGet(config, "/users/me", { opt_fields: "gid" }) : null
+    asanaGet(config, `/tasks/${normalizedTaskGid}`, { opt_fields: "gid,name,projects.gid,assignee.gid,parent.gid" }),
+    asanaGet(config, "/users/me", { opt_fields: "gid" })
   ]);
-  if (!(task?.projects || []).some((project) => allowed.has(String(project?.gid || "")))) refuse("The task is not in a project this app works with.", 403);
+  // In one of the app's projects, or the token owner's own task or card (e.g. evidence on the retention board, 1/12).
+  const inAppProject = (task?.projects || []).some((project) => allowed.has(String(project?.gid || "")));
+  if (!inAppProject && (await asanaTaskOwnerGid(config, task, String(me?.gid || ""))) !== String(me?.gid || "x")) refuse("The task is not in a project this app works with.", 403);
   if (mineOnly && (!task?.assignee?.gid || String(task.assignee.gid) !== String(me?.gid || ""))) refuse("An agent attaches files only to the user's own tasks. Put the file in your hand-back; the user decides whether it goes to a colleague.", 403);
   const form = new FormData();
   form.append("parent", normalizedTaskGid);
