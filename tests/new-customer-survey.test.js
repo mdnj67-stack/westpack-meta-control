@@ -14,6 +14,12 @@ const lapsed = require("../server/survey/customer-survey");
 const DIR = path.join(ROOT, "templates", "new-customer-survey");
 const readBlock = () => fs.readFileSync(path.join(DIR, "survey.html"), "utf8");
 const strOf = (html) => Function(`return ${html.match(/var STR = (\{[\s\S]*?\n  \});/)[1]}`)();
+// The block's own reading of the link (the code and which question 1), run on a given hash and query string.
+function readLink(html, hash, kept = {}, search = "") {
+  const src = html.slice(html.indexOf("  var link = (function () {"), html.indexOf("  var sid = mem.get("));
+  const mem = { get: (k) => kept[k] || "", set: (k, v) => { kept[k] = v; } };
+  return new Function("location", "mem", `${src} return { token: token, variant: variant };`)({ hash, search }, mem);
+}
 
 const ok = (extra = {}) => Object.assign({
   k: "ab12cd34", sid: "visit0001aa", seq: 3, store: "dkk_dk_den", lang: "da",
@@ -432,12 +438,20 @@ test("the block posts to the survey route as the new-customer survey, as a simpl
   assert.match(html, /var MIN_LETTERS = 3;/);
   assert.equal(survey.MIN_LETTERS, 3);
   assert.match(html, /name="hp"/, "the honeypot");
-  // the token is read from the hash; run the block's own pattern
-  const tokenRe = new Function(`return ${html.match(/var m = (\/\(\?:\^\|\[#&\]\)k=[^\n]*?\/i)\.exec\(location\.hash/)[1]};`)();
-  const read = (hash) => { const m = tokenRe.exec(hash); return m ? m[1].toLowerCase() : ""; };
+  // the token is read from the link; run the block's own reading
+  const read = (hash) => readLink(html, hash).token;
   assert.equal(read("#k=test"), "test");
   assert.equal(read("#k=AB12cd34"), "ab12cd34");
   assert.equal(read("#k=abc"), "");
+  // Send guards: a second press while saving does nothing, the label is the one set once, a save gives up after 20 s,
+  // Send without words says what is missing, and words restored from the tab are not taken for a bot's speed
+  assert.match(html, /function send\(\) \{\n    if \(btn\.disabled\) return;/);
+  assert.match(html, /var BTN_HTML = btn\.innerHTML;/);
+  assert.match(html, /btn\.innerHTML = BTN_HTML;/);
+  assert.match(html, /setTimeout\(function \(\) \{ ctl\.abort\(\); \}, 20000\)/);
+  assert.match(html, /var e1 = q\("\[data-err1\]"\); e1\.textContent = T\.empty; e1\.hidden = false;\n      fields\.since\.setAttribute\("aria-invalid", "true"\);/);
+  assert.match(html, /<p class="wpnc-err" role="alert" data-err1 hidden><\/p>\n<textarea id="wpnc-since"/, "the message sits right above question 1's field");
+  assert.match(html, /\) started -= 60000;/);
   // the script parses
   new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 });
@@ -493,6 +507,8 @@ test("both languages carry every string, word for word as approved", () => {
     sending: "Sender …",
     thanks: "Tak for hjælpen! Dine svar går direkte til os, der arbejder med at gøre det lettere at handle hos Westpack.",
     error: "Svaret kunne ikke gemmes. Prøv igen om lidt.",
+    // 2/12 hard test: Send with only the taps used to do nothing and say nothing
+    empty: "Skriv mindst ét af svarene med dine egne ord – så kan vi bruge det.",
   });
   assert.deepEqual(STR.en, {
     h1: "We'd love to hear from you",
@@ -521,6 +537,7 @@ test("both languages carry every string, word for word as approved", () => {
     sending: "Sending …",
     thanks: "Thank you! Your answers go straight to the people working to make ordering from Westpack easier.",
     error: "Your answer could not be saved. Please try again in a moment.",
+    empty: "Please write at least one of the answers in your own words, so we can use it.",
   });
   // the stores the page is made in, and their language
   const html = readBlock();
@@ -555,7 +572,8 @@ test("the page never tells the visitor we know who they are, and gives no exampl
   // each field as guidance.
   assert.equal(/placeholder/.test(html), false, "no field carries a placeholder, and the script sets none");
   for (const [n, id] of [[1, "since"], [2, "easier"], [3, "use"]]) {
-    assert.match(html, new RegExp(`<p class="wpnc-hint" id="wpnc-hint${n}" data-t="hint${n}">[^<]*</p>\\r?\\n<textarea id="wpnc-${id}"[^>]*aria-describedby="wpnc-hint${n}"`));
+    // (question 1 has its "write at least one answer" message between the hint and the field, empty until needed)
+    assert.match(html, new RegExp(`<p class="wpnc-hint" id="wpnc-hint${n}" data-t="hint${n}">[^<]*</p>\\r?\\n${n === 1 ? '<p class="wpnc-err" role="alert" data-err1 hidden></p>\\r?\\n' : ""}<textarea id="wpnc-${id}"[^>]*aria-describedby="wpnc-hint${n}"`));
   }
 });
 
@@ -626,13 +644,17 @@ test("biblen's survey view: the written answers first, both taps' bars after, a 
 
 test("the variant: a repeat buyer's link (#k=…&g=2) asks question 1 differently; anything else is the first variant", () => {
   const html = readBlock();
-  // run the block's own reading of the hash
-  const src = html.match(/var variant = \(function \(\) \{[\s\S]*?\}\)\(\);/)[0];
-  const read = (hash, kept = {}) => {
-    const mem = { get: (k) => kept[k] || "", set: (k, v) => { kept[k] = v; } };
-    return new Function("location", "mem", `${src} return variant;`)({ hash }, mem);
-  };
+  // run the block's own reading of the link
+  const read = (hash, kept = {}, search = "") => readLink(html, hash, kept, search).variant;
   assert.equal(read("#k=ab12cd34&g=2"), "repeat");
+  // links as a mail program or a forward may deliver them (hard test 2/12): still the repeat buyers' question, own code
+  for (const [hash, search] of [["#k=ab12cd34&amp;g=2"], ["#k=ab12cd34&amp;amp;g=2"], ["#k=ab12cd34%26g%3D2"], ["#k%3Dab12cd34%26g%3D2"], ["#k=ab12cd34;g=2"], ["#k=ab12cd34&g=2Alle"], ["", "?k=ab12cd34&g=2"], ["#K=AB12CD34&G=2"]]) {
+    const r = readLink(html, hash, {}, search || "");
+    assert.deepEqual([r.variant, r.token], ["repeat", "ab12cd34"], hash + (search || ""));
+  }
+  // a capitalised word glued on after the code is not part of it
+  assert.equal(readLink(html, "#k=ab12cd34Alle").token, "ab12cd34");
+  assert.equal(readLink(html, "#k=ab12cd34Alle").variant, "new");
   assert.equal(read("#k=test&g=2"), "repeat", "a test of the repeat variant");
   assert.equal(read("#g=2&k=test"), "repeat");
   for (const hash of ["#k=ab12cd34", "#k=ab12cd34&g=1", "#k=ab12cd34&g=20", "#k=ab12cd34&g=x", "#k=test", ""]) assert.equal(read(hash), "new", hash);
