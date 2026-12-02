@@ -2032,8 +2032,13 @@ are lapsed-only), `templates/new-customer-survey/survey.html` (DA for DK, EN for
 `new-customer-survey-2026`, one page per store; README there), the "New customers" switch in the Customer survey view,
 `tests/new-customer-survey.test.js`. The page never names the company. The Signup Lab excludes the page
 (`signup/core/rules.js`). The send kit (gitignored, holds e-mails) is `tmp/klaviyo-inaktive-kunder/nye-kunder-2026-12/`:
-a 70/30 send/control draw, so the survey is also the retention programme's first small experiment (second purchase
-within 120 days, send vs control). The mail is plain text without a logo, to stay a service mail.
+918 new customers who have not bought again (DK, UK, US and EU stores only - the page is Danish and English) plus 190
+repeat buyers. It was drawn 70/30 send/control, but the same day the owner chose to mail the control group too ("Jeg vil
+have kontrolgruppen med, altså at vi sender til dem"): the purpose is the answers, so this round measures no effect on
+repurchase. `merge-kontrol.js` gave the 274 links and one random order (`send-alle.csv`); `send.csv`/`kontrol.csv`/
+`assignment.json` keep the original draw. A real holdout belongs in automation 2.0. Greetings the name rules get wrong
+(surname first, a company in the name fields) are fixed by hand in `navne-rettelser.json`. The mail is plain text without
+a logo, to stay a service mail.
 
 ## Agent workflow for this subsystem
 
