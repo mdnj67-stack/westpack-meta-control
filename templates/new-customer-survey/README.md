@@ -10,8 +10,8 @@ på **sin egen side i webshoppen** (en CMS-side), ligesom undersøgelsen til de 
 komplette svar". Indholdet er ejerens endelige fra 2/12; de to første udgaver (svarmuligheder, så to skrevne spørgsmål)
 blev afløst, før der var kommet rigtige svar.
 
-1. **Har du haft brug for mere emballage siden din første ordre?**
-   Over feltet: "Fortæl gerne, hvor du har købt den, og hvorfor dér."
+1. **Hvad har holdt dig fra at bestille hos os igen?**
+   Over feltet: "Har du købt et andet sted, har du stadig nok, eller var der noget, der ikke var godt nok? Sig det gerne lige ud."
 2. **Hvad ville gøre det lettere for dig at bestille hos os igen?**
    Over feltet: "Med dine egne ord."
 3. **Hvad bruger I emballagen til?**
@@ -24,7 +24,7 @@ varianten**, og kun spørgsmål 1 (spørgsmål og hjælpetekst) skifter:
 
 | Variant | Link | Spørgsmål 1 | Over feltet |
 | --- | --- | --- | --- |
-| **Kom ikke igen** (gruppen "send") | `…#k=<kode>` | Har du haft brug for mere emballage siden din første ordre? | Fortæl gerne, hvor du har købt den, og hvorfor dér. |
+| **Kom ikke igen** (gruppen "send") | `…#k=<kode>` | Hvad har holdt dig fra at bestille hos os igen? | Har du købt et andet sted, har du stadig nok, eller var der noget, der ikke var godt nok? Sig det gerne lige ud. |
 | **Kom igen** (gruppen "genkoeb") | `…#k=<kode>&g=2` | Hvad fik dig til at bestille hos os igen? | Med dine egne ord. |
 
 På engelsk: "What made you order from us again?" / "In your own words." Spørgsmål 2, 3 og de to tryk er ens. Svaret på

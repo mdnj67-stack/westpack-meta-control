@@ -29,7 +29,7 @@ const SURVEY_ID = "new-customer-2026";
 // The three written questions, in page order. Labels are for the app; the page carries its own wording per language.
 // Question 1 is asked differently of a repeat buyer (`labelRepeat`); the answer goes in the same field.
 const WRITTEN = [
-  { id: "since", key: "q1", label: "Needed more packaging since the first order, and where they bought it", labelRepeat: "What made them order again", max: 1500 },
+  { id: "since", key: "q1", label: "What has kept them from ordering again", labelRepeat: "What made them order again", max: 1500 },
   { id: "easier", key: "q2", label: "What would make it easier to order again", max: 1500 },
   { id: "use", key: "q3", label: "What they use the packaging for", max: 1500 },
 ];
