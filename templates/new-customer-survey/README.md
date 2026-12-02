@@ -4,23 +4,29 @@ Et kort spørgeskema til kunder, der har lavet deres første ordre i webshoppen,
 på **sin egen side i webshoppen** (en CMS-side), ligesom undersøgelsen til de stoppede kunder
 (`templates/customer-feedback-survey/`), og bruger samme maskineri: samme lager, samme rute og samme side i biblen.
 
-**To spørgsmål med kundens egne ord og ét valgfrit tryk til sidst.** Skrevne svar, fordi "det giver så ærlige og
-komplette svar". Den første udgave havde fire spørgsmål med svarmuligheder; de blev fjernet 2/12, før der var kommet
-rigtige svar.
+**Tre spørgsmål med kundens egne ord og to valgfrie tryk til sidst.** Skrevne svar, fordi "det giver så ærlige og
+komplette svar". Indholdet er ejerens endelige fra 2/12; de to første udgaver (svarmuligheder, så to skrevne spørgsmål)
+blev afløst, før der var kommet rigtige svar.
 
-1. **Hvordan er det gået med emballagen siden din første ordre?**
-   Over feltet: "Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok."
+1. **Har du haft brug for mere emballage siden din første ordre – og hvor har du i så fald købt den?**
+   Over feltet: "Skriv frit. Én sætning er nok."
 2. **Hvad ville gøre det lettere for dig at bestille hos os igen?**
    Over feltet: "Med dine egne ord."
-3. **Og helt kort: Hvordan finder du os, når du skal bestille igen?** – valgfrit, ét tryk: Søger på Google · Går direkte
-   til hjemmesiden · Via et link i en mail · Kontakter jer · Ved ikke. Trykker man på det valgte igen, fjernes valget.
+3. **Hvad bruger I emballagen til?**
+   Over feltet: "Fortæl kort om jeres forretning."
+
+Under overlinjen **"Og helt kort"** kommer to valgfrie tryk, ét valg hver. Trykker man på det valgte igen, fjernes valget.
+
+- **Hvor længe holder en bestilling typisk?** Under 3 mdr · 3-6 mdr · 6-12 mdr · Over et år
+- **Hvordan finder du os, når du skal bestille igen?** Søger på Google · Går direkte til hjemmesiden · Via et link i en
+  mail · Kontakter jer · Ved ikke
 
 Hjælpeteksten står over feltet som vejledning. Der er bevidst **ingen eksempelsvar i felterne**, for folk skriver
-eksemplet af i stedet for deres eget svar. Et svar skal have ord (mindst 3 bogstaver) i mindst ét af de to felter;
-spørgsmål 3 kan springes over.
+eksemplet af i stedet for deres eget svar. Et svar skal have ord (mindst 3 bogstaver) i mindst ét af de tre felter;
+de to tryk kan springes over.
 
-**Siden er let:** ét hvidt kort med god luft, et lille rundt foto af en medarbejder øverst, to store tekstfelter, der
-vokser med svaret, og en kompakt række af valg til sidst.
+**Siden er let:** ét hvidt kort med god luft, et lille rundt foto af en medarbejder øverst, tre store tekstfelter, der
+vokser med svaret, og to kompakte rækker af valg til sidst.
 
 **Svarene gemmes undervejs.** Når kunden forlader et felt eller trykker et valg, gemmes svaret et øjeblik efter (så
 snart der står ord i et af felterne). "Send svar" sender det hele som færdigt. Går det ikke igennem, prøver siden én
@@ -39,7 +45,7 @@ til engelsk – brug den, hvis en side skal være engelsk uanset adressen. Den l
 `survey.html`, og kør `node templates/new-customer-survey/sprog.js` bagefter (en test fejler, hvis filen ikke passer).
 
 Svarene kan læses i biblen under **Klaviyo email → Customer survey → New customers**: de skrevne svar først, derefter
-spørgsmål 3 som søjler (samlet, pr. spor og pr. marked). Intet bliver skrevet til Klaviyo, Magento eller Navision.
+de to tryk som søjler (samlet, pr. spor og pr. marked). Intet bliver skrevet til Klaviyo, Magento eller Navision.
 
 ## Personlige links
 
@@ -86,7 +92,7 @@ feltet helt, og sæt filen ind igen.
 - **Tastatur:** Ctrl+Enter (Cmd+Enter på Mac) i et felt sender svarene.
 - **Beskyttelse mod spam:** et skjult felt, som kun robotter udfylder, og et svar sendt hurtigere end 1,2 sekunder
   efter, at siden blev åbnet, bliver ignoreret.
-- **Tekst:** al tekst ligger i `STR` i blokkens script (dansk og engelsk), og valgene i spørgsmål 3 i `QS`. Ændres et
+- **Tekst:** al tekst ligger i `STR` i blokkens script (dansk og engelsk), og de to tryks valg i `QS`. Ændres et
   spørgsmål, skal `server/survey/new-customer-survey.js` følge med; en test fejler, hvis de ikke passer sammen.
 - **Kode:** `api/survey.js` med `survey=new-customer-2026` (gemmer og læser), `server/survey/new-customer-survey.js`
   (regler), `server/survey/survey-store.js` (lager), `src/customer-survey.js` (siden i biblen) og

@@ -3,11 +3,12 @@
  * lapsed-customer one (customer-survey.js), on the same route (api/survey.js with `survey=new-customer-2026`) and the
  * same store (survey-store.js, files under surveys/new-customer-2026/).
  *
- * It asks customers whose first webshop order has not been followed by a second one two things in their own words -
- * how it has gone with the packaging since that first order, and what would make ordering again easier - and, with
- * one optional tap at the end, how they find Westpack when they order again. Written answers because the owner wants
- * them ("det giver så ærlige og komplette svar"); the first version's four tap-lists were dropped on 2026-12-02,
- * before any real answer had come in.
+ * It asks customers whose first webshop order has not been followed by a second one three things in their own words -
+ * whether they have needed more packaging since and where they bought it, what would make ordering again easier, and
+ * what they use the packaging for - and, with two optional taps at the end, how long an order lasts them and how they
+ * find Westpack when they order again. Written answers because the owner wants them ("det giver så ærlige og komplette
+ * svar"); the content is the owner's final one of 2026-12-02, set before any real answer had come in (the first
+ * version's tap-lists and the second's two questions are gone).
  *
  * The page is a Magento CMS page holding templates/new-customer-survey/survey.html, URL key
  * `new-customer-survey-2026`, one page per store in DK, UK, US and EU, reached through a personal link
@@ -20,14 +21,20 @@ const { sanitizeMarkTest, isMarkedBy, greetingName } = require("./customer-surve
 
 const SURVEY_ID = "new-customer-2026";
 
-// The two written questions, in page order. Labels are for the app; the page carries its own wording per language.
+// The three written questions, in page order. Labels are for the app; the page carries its own wording per language.
 const WRITTEN = [
-  { id: "since", key: "q1", label: "How it has gone with the packaging since the first order", max: 1500 },
+  { id: "since", key: "q1", label: "Needed more packaging since the first order, and where they bought it", max: 1500 },
   { id: "easier", key: "q2", label: "What would make it easier to order again", max: 1500 },
+  { id: "use", key: "q3", label: "What they use the packaging for", max: 1500 },
 ];
-// The one tap, at the end and optional.
+// The two taps under "Og helt kort", both optional, one choice each.
 const QUESTIONS = [
-  { id: "find", key: "q3", label: "How they find us to order again", options: [
+  { id: "lasts", key: "q4", label: "How long an order usually lasts", options: [
+    { id: "lt3m", label: "Under 3 months" },
+    { id: "3_6m", label: "3-6 months" },
+    { id: "6_12m", label: "6-12 months" },
+    { id: "gt12m", label: "Over a year" }] },
+  { id: "find", key: "q5", label: "How they find us to order again", options: [
     { id: "google", label: "Search on Google" },
     { id: "direct", label: "Go straight to the website" },
     { id: "mail_link", label: "Through a link in an e-mail" },
@@ -36,8 +43,9 @@ const QUESTIONS = [
 ];
 const OPTION_IDS = new Map(QUESTIONS.map((q) => [q.id, new Set(q.options.map((o) => o.id))]));
 
-// The page's own steps: 1-3 is the furthest question answered, SENT_STEP that the Send button went through.
-const SENT_STEP = 4;
+// The page's own steps: 1-5 is the furthest question answered (three written, then the two taps), SENT_STEP that the
+// Send button went through.
+const SENT_STEP = 6;
 // A written answer needs this many letters (spaces not counted), as the lapsed survey's server requires.
 const MIN_LETTERS = 3;
 
@@ -86,7 +94,7 @@ const hasWords = (s) => letters(s) >= MIN_LETTERS;
 /**
  * Returns { record } for an answer worth storing, { drop: reason } for one to swallow silently (a bot: the client still
  * gets a success, so it learns nothing), or { error } for a malformed request. An answer needs words in at least one
- * of the two written fields; the tap is optional, and an id outside its list is an error, never dropped quietly.
+ * of the three written fields; the taps are optional, and an id outside a tap's list is an error, never dropped quietly.
  */
 function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Expected an object." };
@@ -123,7 +131,7 @@ function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
     lang: LANG.test(String(input.lang || "")) ? String(input.lang) : "",
     ...written,
     ...picks,
-    // how far the person got: SENT_STEP = pressed Send; 1-3 = the furthest question answered before leaving
+    // how far the person got: SENT_STEP = pressed Send; 1-5 = the furthest question answered before leaving
     step: Number.isInteger(step) && step >= 1 && step <= SENT_STEP ? step : SENT_STEP,
   };
   return { record };
@@ -204,9 +212,9 @@ function tally(target, r) {
 }
 
 /**
- * One answer per customer - the latest visit per token, else per visit. Gives the written answers (both fields, with
- * the customer they came from) and the count per option for the tap, overall, by track (what the first order was) and
- * by market, plus how many of the customers sent the survey have answered. Test answers are left out unless asked for.
+ * One answer per customer - the latest visit per token, else per visit. Gives the written answers (all three fields,
+ * with the customer they came from) and the count per option for both taps, overall, by track (what the first order
+ * was) and by market, plus how many of the customers sent the survey have answered. Test answers are left out unless asked for.
  *
  * Called as summarize({ responses, recipients, includeTest }) like customer-survey.js; summarize(records, recipients)
  * works too.
@@ -240,6 +248,7 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     latest.push(Object.assign({}, r, {
       since: String(r.since || ""),
       easier: String(r.easier || ""),
+      use: String(r.use || ""),
       recipient,
       track: recipient?.spor || "",
       market: (recipient && marketOf(recipient)) || STORE_MARKET[r.store] || "",
@@ -296,7 +305,7 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     })),
     byTrack: trackIds.map((id) => groupRow(tracks, sentByTrack, (r) => r.track, id, id || "No track (no personal link)")),
     byMarket: marketIds.map((id) => groupRow(markets, sentByMarket, (r) => r.market, id, id || "Unknown market")),
-    // the customers' own words, newest first: both fields, with the customer they came from
+    // the customers' own words, newest first: all three fields and both taps, with the customer they came from
     written: latest.filter(wrote).map((r) => ({
       at: r.at,
       sid: r.sid,
@@ -304,6 +313,8 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       test: Boolean(r.test),
       since: r.since,
       easier: r.easier,
+      use: r.use,
+      lasts: r.lasts || "",
       find: r.find || "",
       step: stepOf(r),
       store: r.store || "",

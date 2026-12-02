@@ -2,8 +2,8 @@
 // - Stopped customers: the answers to "why have we not seen you for a year", from the survey page on the stores
 //   (templates/customer-feedback-survey/survey.html), and the personal link each lapsed customer is sent.
 // - New customers: customers with a first order and no second one (templates/new-customer-survey/survey.html, the
-//   API's survey=new-customer-2026) - their two written answers first, then the optional tap (how they find us) as
-//   bars, overall, by track and by market.
+//   API's survey=new-customer-2026) - their three written answers first, then the two optional taps (how long an
+//   order lasts, how they find us) as bars, overall, by track and by market.
 //
 // Read-only apart from copying links and "Mark as test": the recipient lists are uploaded by the scripts that build
 // them, and answers arrive from the store (api/survey.js). A test typed on a live page without #k=test is stored as a
@@ -244,7 +244,7 @@ function renderRecipients() {
 }
 
 // The page header says which survey is on screen; the lapsed survey's line is the one index.html carries.
-const NEW_SUBTITLE = "New customers who have not ordered a second time, in their own words: how it has gone with the packaging since the first order, and what would make the next order easier.";
+const NEW_SUBTITLE = "New customers who have not ordered a second time, in their own words: whether they needed more packaging and where they bought it, what would make the next order easier, and what they use it for.";
 function syncHeader() {
   const sub = document.querySelector("#klaviyo-customer-survey-panel .topbar-sub");
   if (!sub) return;
@@ -305,12 +305,13 @@ function renderLapsed() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // New customers (survey=new-customer-2026): customers with a first webshop order and no second one. What they wrote
-// comes first - how it has gone with the packaging since the first order, and what would make ordering again easier -
-// then the one optional tap (how they find us) as bars, overall or side by side per track (what the first order was)
-// and per market. The server does all the counting (server/survey/new-customer-survey.js).
+// comes first - whether they needed more packaging and where they bought it, what would make ordering again easier,
+// and what they use the packaging for - then the two optional taps (how long an order lasts, how they find us) as
+// bars, overall or side by side per track (what the first order was) and per market. The server does all the counting
+// (server/survey/new-customer-survey.js).
 
 const SPLITS = [["all", "Overall"], ["track", "By track"], ["market", "By market"]];
-const NEW_SENT_STEP = 4;
+const NEW_SENT_STEP = 6;
 const share = (n, d) => (d ? Math.round((n / d) * 100) : 0);
 const questionNo = (q) => String(q.key || "").replace(/^q/, "Q");
 
@@ -328,7 +329,7 @@ function ncOverall(d) {
   </table></div>`).join("")}</div>`;
 }
 
-// A column per track or market: the count, its share of that column's answers, and a bar.
+// One table per tap, a column per track or market: the count, its share of that column's answers, and a bar.
 function ncSplit(d, split) {
   const groups = split === "track" ? d.byTrack : d.byMarket;
   if (!groups.length) return '<p class="survey-muted">No answers yet.</p>';
@@ -347,6 +348,10 @@ function ncOptionLabel(qid, id) {
   if (!id) return "";
   return fresh.data?.questions?.find((q) => q.id === qid)?.options.find((o) => o.id === id)?.label || id;
 }
+// What a customer tapped, one line per tap: "Q4: 3-6 months".
+function ncPicks(w) {
+  return (fresh.data?.questions || []).filter((q) => w[q.id]).map((q) => `${questionNo(q)}: ${ncOptionLabel(q.id, w[q.id])}`);
+}
 function ncWho(a) {
   return a.recipient ? a.recipient.firma || "(no company name)" : a.token ? "Unknown link" : "Without a personal link";
 }
@@ -361,7 +366,7 @@ function ncRows() {
   return (fresh.data?.written || []).filter((w) => {
     if (!f) return true;
     const r = w.recipient || {};
-    return [ncWho(w), r.kontakt, r.debitor, w.spor, w.marked, w.since, w.easier, ncOptionLabel("find", w.find)].filter(Boolean).join(" ").toLowerCase().includes(f);
+    return [ncWho(w), r.kontakt, r.debitor, w.spor, w.marked, w.since, w.easier, w.use, ...ncPicks(w)].filter(Boolean).join(" ").toLowerCase().includes(f);
   });
 }
 function ncWrittenLabel(id) {
@@ -372,15 +377,16 @@ function ncAnswers() {
   const rows = ncRows();
   const empty = fresh.data?.written?.length ? "No answers match." : "No answers yet.";
   return `<div class="wp-table-wrap"><table class="wp-table survey-table">
-    <thead><tr><th>Answered</th><th>Customer</th><th>Track · market</th><th>Q1 · ${escapeHtml(ncWrittenLabel("since"))}</th><th>Q2 · ${escapeHtml(ncWrittenLabel("easier"))}</th><th>Q3 · Finds us by</th></tr></thead>
+    <thead><tr><th>Answered</th><th>Customer</th><th>Track · market</th><th>Q1 · ${escapeHtml(ncWrittenLabel("since"))}</th><th>Q2 · ${escapeHtml(ncWrittenLabel("easier"))}</th><th>Q3 · ${escapeHtml(ncWrittenLabel("use"))}</th><th>Picked</th></tr></thead>
     <tbody>${rows.map((w) => `<tr>
       <td>${escapeHtml(when(w.at))}${(w.step || NEW_SENT_STEP) < NEW_SENT_STEP ? '<br><span class="survey-muted">Did not press Send</span>' : ""}${w.test ? ' <span class="wp-badge">Test</span>' : `<br><button class="wp-button is-sm" type="button" data-survey-mark-test data-sid="${escapeHtml(w.sid || "")}" data-at="${escapeHtml(w.at || "")}">Mark as test</button>`}</td>
       <td>${escapeHtml(ncWho(w))}${debitorLine(w.recipient)}${ncFirstOrder(w.recipient)}</td>
       <td>${escapeHtml(w.spor)}${w.spor && w.marked ? "<br>" : ""}<span class="survey-muted">${escapeHtml(w.marked)}</span></td>
       <td class="survey-words">${escapeHtml(w.since)}</td>
       <td class="survey-words">${escapeHtml(w.easier)}</td>
-      <td>${escapeHtml(ncOptionLabel("find", w.find))}</td>
-    </tr>`).join("") || `<tr><td colspan="6">${empty}</td></tr>`}</tbody>
+      <td class="survey-words">${escapeHtml(w.use)}</td>
+      <td>${ncPicks(w).map((p) => `<span class="survey-muted">${escapeHtml(p)}</span>`).join("<br>")}</td>
+    </tr>`).join("") || `<tr><td colspan="7">${empty}</td></tr>`}</tbody>
   </table></div>`;
 }
 
@@ -391,7 +397,6 @@ function renderNewCustomers() {
   if (fresh.loading || !fresh.data) return '<div class="wp-loading"><span class="wp-spinner"></span> Reading the answers</div>';
   const d = fresh.data;
   const t = d.totals;
-  const find = (d.questions || [])[0];
   return `
     ${t.recipients ? "" : '<div class="wp-alert is-warning"><div><strong>No recipient list yet.</strong> Answers are still saved, but no personal links have been made.</div></div>'}
     ${d.unreadable ? `<div class="wp-alert is-warning"><div><strong>${d.unreadable} saved ${d.unreadable === 1 ? "answer" : "answers"} could not be read just now</strong> and ${d.unreadable === 1 ? "is" : "are"} not in the figures below. Nothing is lost - press Read again.</div></div>` : ""}
@@ -404,7 +409,7 @@ function renderNewCustomers() {
       <button class="wp-button is-sm" type="button" data-nc-reload>Read again</button>
     </div>
     ${ncAnswers()}
-    <h3 class="survey-subhead">${escapeHtml(find ? find.label : "How they find us")} <span class="survey-muted">the optional tap</span></h3>
+    <h3 class="survey-subhead">And quickly <span class="survey-muted">the two optional taps</span></h3>
     <div class="signup-toolbar survey-toolbar">
       <div class="wp-segment" role="tablist" aria-label="Split the answers">
         ${SPLITS.map(([id, label]) => `<button class="wp-segment-item${fresh.split === id ? " active" : ""}" type="button" role="tab" aria-selected="${fresh.split === id}" data-nc-split="${id}">${label}</button>`).join("")}
@@ -416,11 +421,12 @@ function renderNewCustomers() {
 
 function exportNewCsv() {
   if (!fresh.data) return;
+  const qs = fresh.data.questions || [];
   const rows = ncRows().map((w) => {
     const r = w.recipient || {};
-    return [when(w.at), ncWho(w), r.debitor ?? "", debitorMatchedBy(w.recipient), r.kontakt ?? "", w.spor, w.marked, r.gruppe ?? "", r.foersteKoeb ?? "", r.foersteKoebKr ?? "", w.since, w.easier, ncOptionLabel("find", w.find), (w.step || NEW_SENT_STEP) >= NEW_SENT_STEP ? "Yes" : "No", w.store || "", w.lang || ""];
+    return [when(w.at), ncWho(w), r.debitor ?? "", debitorMatchedBy(w.recipient), r.kontakt ?? "", w.spor, w.marked, r.gruppe ?? "", r.foersteKoeb ?? "", r.foersteKoebKr ?? "", w.since, w.easier, w.use, ...qs.map((q) => ncOptionLabel(q.id, w[q.id])), (w.step || NEW_SENT_STEP) >= NEW_SENT_STEP ? "Yes" : "No", w.store || "", w.lang || ""];
   });
-  const head = ["Answered", "Customer", "Debtor no.", "Debtor matched by", "Contact", "Track", "Market", "Group", "First order", "First order DKK", `Q1 ${ncWrittenLabel("since")}`, `Q2 ${ncWrittenLabel("easier")}`, "Q3 Finds us by", "Sent with the button", "Store", "Language"];
+  const head = ["Answered", "Customer", "Debtor no.", "Debtor matched by", "Contact", "Track", "Market", "Group", "First order", "First order DKK", `Q1 ${ncWrittenLabel("since")}`, `Q2 ${ncWrittenLabel("easier")}`, `Q3 ${ncWrittenLabel("use")}`, ...qs.map((q) => `${questionNo(q)} ${q.label}`), "Sent with the button", "Store", "Language"];
   download("new-customer-survey-answers.csv", csv([head, ...rows]));
 }
 

@@ -21,13 +21,17 @@ h1.page-title{display:none!important}
 /* the question text: a label for the two written ones, a legend for the tap - neither is a heading, so the theme's
    heading paint never reaches them. A floated legend is laid out inside its fieldset like any block. */
 #wpnc .wpnc-label,#wpnc .wpnc-legend{float:none;display:flex;align-items:flex-start;gap:10px;width:100%;margin:0 0 6px;padding:0;font-family:inherit;font-size:17.5px;line-height:1.35;font-weight:700;color:var(--ink);-webkit-text-fill-color:currentColor;background:none;text-transform:none;letter-spacing:-.01em;cursor:default}
-#wpnc .wpnc-legend{float:left;margin-bottom:12px;font-size:16px}
+#wpnc .wpnc-legend{float:left;margin-bottom:10px;font-size:16px}
 #wpnc .wpnc-num{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-top:-1px;border-radius:50%;background:var(--tint);color:var(--red);font-size:13px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
 #wpnc .wpnc-hint{margin:0 0 12px 36px;font-size:14.5px;line-height:1.5;color:var(--muted);max-width:60ch}
 #wpnc textarea{display:block;width:100%;min-height:136px;max-height:400px;margin:0;padding:15px 16px;background:#fbfbfb;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;line-height:1.55;color:var(--ink);box-shadow:none;resize:none;overflow:auto;transition:border-color .15s,box-shadow .15s,background-color .15s}
 #wpnc textarea:hover{border-color:#cfcfcf}
 #wpnc textarea:focus{outline:none;background:#fff;border-color:#1a1a1a;box-shadow:0 0 0 4px rgba(17,17,17,.06)}
-#wpnc .wpnc-tap{padding:18px 0 0;border-top:1px solid #eee}
+/* "Og helt kort": the two optional taps, set apart from the writing by a hairline and a small overline */
+#wpnc .wpnc-quick{margin:0 0 26px;padding:20px 0 0;border-top:1px solid #eee}
+#wpnc .wpnc-quick-h{margin:0 0 16px;font-size:12.5px;line-height:1.3;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--red);-webkit-text-fill-color:var(--red);background:none}
+#wpnc .wpnc-q.wpnc-tap{margin:0 0 20px}
+#wpnc .wpnc-q.wpnc-tap:last-child{margin-bottom:0}
 #wpnc .wpnc-chips{clear:both;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0}
 #wpnc .wpnc-chip{position:relative;display:inline-flex;align-items:center;min-height:40px;margin:0;padding:8px 15px;background:#fff;border:1px solid var(--line);border-radius:999px;font-family:inherit;font-size:14.5px;line-height:1.2;font-weight:400;color:var(--text);text-transform:none;letter-spacing:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background-color .15s,color .15s,box-shadow .15s}
 #wpnc .wpnc-chip:hover{border-color:#c9c9c9;color:var(--ink)}
@@ -75,12 +79,12 @@ h1.page-title{display:none!important}
 <div class="wpnc-head">
 <img class="wpnc-face" src="https://westpack.b-cdn.net/media/wysiwyg/Jewellery-boxes_woman.jpg?width=240" alt="" width="72" height="72" decoding="async">
 <h1 class="wpnc-h" data-t="h1" tabindex="-1">Vi vil gerne høre fra dig</h1>
-<p class="wpnc-intro" data-t="intro" data-intro>Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. To korte spørgsmål, med dine egne ord.</p>
+<p class="wpnc-intro" data-t="intro" data-intro>Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. Tre korte spørgsmål, med dine egne ord.</p>
 </div>
 <form novalidate data-form>
 <div class="wpnc-q">
-<label class="wpnc-label" for="wpnc-since"><span class="wpnc-num" aria-hidden="true">1</span><span data-t="q1">Hvordan er det gået med emballagen siden din første ordre?</span></label>
-<p class="wpnc-hint" id="wpnc-hint1" data-t="hint1">Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok.</p>
+<label class="wpnc-label" for="wpnc-since"><span class="wpnc-num" aria-hidden="true">1</span><span data-t="q1">Har du haft brug for mere emballage siden din første ordre – og hvor har du i så fald købt den?</span></label>
+<p class="wpnc-hint" id="wpnc-hint1" data-t="hint1">Skriv frit. Én sætning er nok.</p>
 <textarea id="wpnc-since" name="since" maxlength="1500" rows="5" aria-describedby="wpnc-hint1"></textarea>
 </div>
 <div class="wpnc-q">
@@ -88,10 +92,22 @@ h1.page-title{display:none!important}
 <p class="wpnc-hint" id="wpnc-hint2" data-t="hint2">Med dine egne ord.</p>
 <textarea id="wpnc-easier" name="easier" maxlength="1500" rows="5" aria-describedby="wpnc-hint2"></textarea>
 </div>
-<fieldset class="wpnc-q wpnc-tap" data-q="find">
-<legend class="wpnc-legend" data-t="q3">Og helt kort: Hvordan finder du os, når du skal bestille igen?</legend>
+<div class="wpnc-q">
+<label class="wpnc-label" for="wpnc-use"><span class="wpnc-num" aria-hidden="true">3</span><span data-t="q3">Hvad bruger I emballagen til?</span></label>
+<p class="wpnc-hint" id="wpnc-hint3" data-t="hint3">Fortæl kort om jeres forretning.</p>
+<textarea id="wpnc-use" name="use" maxlength="1500" rows="4" aria-describedby="wpnc-hint3"></textarea>
+</div>
+<div class="wpnc-quick">
+<p class="wpnc-quick-h" data-t="quick">Og helt kort</p>
+<fieldset class="wpnc-q wpnc-tap" data-q="lasts">
+<legend class="wpnc-legend" data-t="q4">Hvor længe holder en bestilling typisk?</legend>
 <div class="wpnc-chips" data-chips></div>
 </fieldset>
+<fieldset class="wpnc-q wpnc-tap" data-q="find">
+<legend class="wpnc-legend" data-t="q5">Hvordan finder du os, når du skal bestille igen?</legend>
+<div class="wpnc-chips" data-chips></div>
+</fieldset>
+</div>
 <p class="wpnc-err" role="alert" data-err hidden></p>
 <div class="wpnc-bar"><button class="wpnc-btn is-idle" type="submit" data-send><span data-t="button">Send svar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
 <div class="wpnc-hp" aria-hidden="true"><label>Website<input type="text" name="hp" tabindex="-1" autocomplete="off"></label></div>
@@ -110,17 +126,25 @@ h1.page-title{display:none!important}
   var STR = {
     da: {
       h1: "Vi vil gerne høre fra dig",
-      intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. To korte spørgsmål, med dine egne ord.",
-      q1: "Hvordan er det gået med emballagen siden din første ordre?",
-      hint1: "Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok.",
+      intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. Tre korte spørgsmål, med dine egne ord.",
+      q1: "Har du haft brug for mere emballage siden din første ordre – og hvor har du i så fald købt den?",
+      hint1: "Skriv frit. Én sætning er nok.",
       q2: "Hvad ville gøre det lettere for dig at bestille hos os igen?",
       hint2: "Med dine egne ord.",
-      q3: "Og helt kort: Hvordan finder du os, når du skal bestille igen?",
-      q3_google: "Søger på Google",
-      q3_direct: "Går direkte til hjemmesiden",
-      q3_mail_link: "Via et link i en mail",
-      q3_contact: "Kontakter jer",
-      q3_dont_know: "Ved ikke",
+      q3: "Hvad bruger I emballagen til?",
+      hint3: "Fortæl kort om jeres forretning.",
+      quick: "Og helt kort",
+      q4: "Hvor længe holder en bestilling typisk?",
+      q4_lt3m: "Under 3 mdr",
+      q4_3_6m: "3-6 mdr",
+      q4_6_12m: "6-12 mdr",
+      q4_gt12m: "Over et år",
+      q5: "Hvordan finder du os, når du skal bestille igen?",
+      q5_google: "Søger på Google",
+      q5_direct: "Går direkte til hjemmesiden",
+      q5_mail_link: "Via et link i en mail",
+      q5_contact: "Kontakter jer",
+      q5_dont_know: "Ved ikke",
       button: "Send svar",
       sending: "Sender …",
       thanks: "Tak for hjælpen! Dine svar går direkte til os, der arbejder med at gøre det lettere at handle hos Westpack.",
@@ -128,34 +152,43 @@ h1.page-title{display:none!important}
     },
     en: {
       h1: "We'd love to hear from you",
-      intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Two short questions, in your own words.",
-      q1: "How has it gone with the packaging since your first order?",
-      hint1: "Have you needed more, ordered somewhere else, or do you still have enough? Write freely. One sentence is enough.",
+      intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Three short questions, in your own words.",
+      q1: "Have you needed more packaging since your first order – and if so, where did you buy it?",
+      hint1: "Write freely. One sentence is enough.",
       q2: "What would make it easier for you to order from us again?",
       hint2: "In your own words.",
-      q3: "And quickly: how do you find us when you need to order again?",
-      q3_google: "Search on Google",
-      q3_direct: "Go straight to the website",
-      q3_mail_link: "Through a link in an e-mail",
-      q3_contact: "Contact you",
-      q3_dont_know: "Don't know",
+      q3: "What do you use the packaging for?",
+      hint3: "Tell us briefly about your business.",
+      quick: "And quickly",
+      q4: "How long does an order usually last?",
+      q4_lt3m: "Under 3 months",
+      q4_3_6m: "3-6 months",
+      q4_6_12m: "6-12 months",
+      q4_gt12m: "Over a year",
+      q5: "How do you find us when you need to order again?",
+      q5_google: "Search on Google",
+      q5_direct: "Go straight to the website",
+      q5_mail_link: "Through a link in an e-mail",
+      q5_contact: "Contact you",
+      q5_dont_know: "Don't know",
       button: "Send answers",
       sending: "Sending …",
       thanks: "Thank you! Your answers go straight to the people working to make ordering from Westpack easier.",
       error: "Your answer could not be saved. Please try again in a moment."
     }
   };
-  // The written questions (the field's name is the id the server knows), and the one optional tap with its answers'
+  // The written questions (the field's name is the id the server knows), and the two optional taps with their answers'
   // ids (server/survey/new-customer-survey.js holds the same lists; a test checks they agree).
-  var WRITTEN = ["since", "easier"];
+  var WRITTEN = ["since", "easier", "use"];
   var QS = [
-    { id: "find", key: "q3", opts: ["google", "direct", "mail_link", "contact", "dont_know"] }
+    { id: "lasts", key: "q4", opts: ["lt3m", "3_6m", "6_12m", "gt12m"] },
+    { id: "find", key: "q5", opts: ["google", "direct", "mail_link", "contact", "dont_know"] }
   ];
   // Store path -> language. The page is made in these four stores; UK, US and EU read English.
   var STORE_LANG = { dkk_dk_den: "da", gbp_uk_eng: "en", usd_us_eng: "en", eur_eu_eng: "en" };
   // A written answer counts from this many letters (spaces not counted), as the server requires.
   var MIN_LETTERS = 3;
-  var SENT = 4;
+  var SENT = 6;
   var seg = (location.pathname.split("/")[1] || "").toLowerCase();
   var store = STORE_LANG[seg] ? seg : "";
   var want = store ? STORE_LANG[store] : (document.documentElement.lang || "en").slice(0, 2);
@@ -184,14 +217,14 @@ h1.page-title{display:none!important}
   }
   // Every save of this visit is numbered, so the last one made wins even when an earlier one reaches the server after it.
   var seq = parseInt(mem.get("wpnc-seq"), 10) || 0;
-  var S = { since: "", easier: "", find: "", step: 0 };
+  var S = { since: "", easier: "", use: "", lasts: "", find: "", step: 0 };
   // what this visit has answered so far, so a reload in the same tab keeps it
   try { var kept = JSON.parse(mem.get("wpnc-s") || "null"); if (kept && typeof kept === "object") for (var k in S) if (kept[k] != null && typeof kept[k] === typeof S[k]) S[k] = kept[k]; } catch (e) {}
 
   root.classList.add("is-js");
   if (!reduce) { root.classList.add("is-intro"); setTimeout(function () { root.classList.remove("is-intro"); }, 1400); }
 
-  // The tap's answers are built from QS and STR, so the page and its strings cannot drift apart
+  // The taps' answers are built from QS and STR, so the page and its strings cannot drift apart
   QS.forEach(function (Q) {
     var box = q('[data-q="' + Q.id + '"] [data-chips]');
     Q.opts.forEach(function (id) {
@@ -218,7 +251,9 @@ h1.page-title{display:none!important}
     var n = 0;
     if (letters(S.since) >= MIN_LETTERS) n = 1;
     if (letters(S.easier) >= MIN_LETTERS) n = 2;
-    if (S.find) n = 3;
+    if (letters(S.use) >= MIN_LETTERS) n = 3;
+    if (S.lasts) n = 4;
+    if (S.find) n = 5;
     S.step = Math.max(S.step || 0, n);
     return S.step;
   }
@@ -234,7 +269,7 @@ h1.page-title{display:none!important}
   }
   function payload(step) {
     seq++; mem.set("wpnc-seq", String(seq));
-    return { k: token, sid: sid, seq: seq, store: store, lang: L, since: S.since, easier: S.easier, find: S.find, step: step, hp: q("input[name=hp]").value, ms: Date.now() - started };
+    return { k: token, sid: sid, seq: seq, store: store, lang: L, since: S.since, easier: S.easier, use: S.use, lasts: S.lasts, find: S.find, step: step, hp: q("input[name=hp]").value, ms: Date.now() - started };
   }
   // Nothing is saved until there are words: an answer without them is not one the server keeps
   function save(step) {
@@ -297,7 +332,7 @@ h1.page-title{display:none!important}
   QS.forEach(function (Q) {
     qa('input[name="wpnc-' + Q.id + '"]').forEach(function (input) {
       input.addEventListener("change", function () { S[Q.id] = input.value; reach(); keep(); paint(); saveSoon(); });
-      // the tap is optional: tapping the chosen answer again takes it back
+      // the taps are optional: tapping the chosen answer again takes it back
       input.addEventListener("click", function () { if (S[Q.id] === input.value && input.checked) { setTimeout(function () { if (S[Q.id] !== input.value) return; input.checked = false; S[Q.id] = ""; keep(); paint(); saveSoon(); }, 0); } });
     });
   });
