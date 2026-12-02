@@ -4,20 +4,27 @@ Et kort spørgeskema til kunder, der har lavet deres første ordre i webshoppen,
 på **sin egen side i webshoppen** (en CMS-side), ligesom undersøgelsen til de stoppede kunder
 (`templates/customer-feedback-survey/`), og bruger samme maskineri: samme lager, samme rute og samme side i biblen.
 
-**Fem korte spørgsmål, under 2 minutter.** Spørgsmål 1-4 besvares med et tryk på et kort. Spørgsmål 2b ("Hvorfor
-valgte I et andet sted?") vises kun, når kunden svarer "Ja, og vi har bestilt et andet sted", og der må vælges flere.
-Spørgsmål 5 er et tekstfelt med kundens egne ord. Der er bevidst ingen eksempelsvar i feltet, for folk skriver eksemplet
-af i stedet for deres eget svar.
+**To spørgsmål med kundens egne ord og ét valgfrit tryk til sidst.** Skrevne svar, fordi "det giver så ærlige og
+komplette svar". Den første udgave havde fire spørgsmål med svarmuligheder; de blev fjernet 2/12, før der var kommet
+rigtige svar.
 
-1. Hvad bruger I emballagen til?
-2. Har I haft brug for mere emballage siden jeres første ordre? (2b: Hvorfor valgte I et andet sted?)
-3. Hvordan finder I frem til os, når I skal bestille igen?
-4. Hvor længe holder en bestilling typisk hos jer?
-5. Hvad ville gøre det lettere for jer at bestille igen?
+1. **Hvordan er det gået med emballagen siden din første ordre?**
+   Over feltet: "Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok."
+2. **Hvad ville gøre det lettere for dig at bestille hos os igen?**
+   Over feltet: "Med dine egne ord."
+3. **Og helt kort: Hvordan finder du os, når du skal bestille igen?** – valgfrit, ét tryk: Søger på Google · Går direkte
+   til hjemmesiden · Via et link i en mail · Kontakter jer · Ved ikke. Trykker man på det valgte igen, fjernes valget.
 
-**Svarene gemmes undervejs.** Hvert svar gemmes et øjeblik efter trykket, så et halvt udfyldt skema også tæller. Én
-knap, "Send svar", sender det hele som færdigt. Går det ikke igennem, prøver siden én gang til, før kunden får en
-fejlbesked, og svarene bliver stående. Bagefter vises takken.
+Hjælpeteksten står over feltet som vejledning. Der er bevidst **ingen eksempelsvar i felterne**, for folk skriver
+eksemplet af i stedet for deres eget svar. Et svar skal have ord (mindst 3 bogstaver) i mindst ét af de to felter;
+spørgsmål 3 kan springes over.
+
+**Siden er let:** ét hvidt kort med god luft, et lille rundt foto af en medarbejder øverst, to store tekstfelter, der
+vokser med svaret, og en kompakt række af valg til sidst.
+
+**Svarene gemmes undervejs.** Når kunden forlader et felt eller trykker et valg, gemmes svaret et øjeblik efter (så
+snart der står ord i et af felterne). "Send svar" sender det hele som færdigt. Går det ikke igennem, prøver siden én
+gang til, før kunden får en fejlbesked, og svarene bliver stående. Bagefter vises takken.
 
 **Siden fortæller ikke kunden, at vi ved, hvem de er.** Ingen hilsen med firmanavn og ingen navne i takken. Svaret
 bliver stadig knyttet til kunden via koden i linket.
@@ -26,11 +33,13 @@ bliver stadig knyttet til kunden via koden i linket.
 kort på sidens grå baggrund. Blokken skjuler Magentos egen sideoverskrift (Content Heading), holder Klaviyos
 nyhedsbrev-popup væk fra siden og ophæver dens scroll-lås. Signup Lab kører heller ikke på siden.
 
-**Sprog:** dansk i `dkk_dk_den`, engelsk i `gbp_uk_eng`, `usd_us_eng` og `eur_eu_eng`. Blokken vælger selv sproget ud
-fra butikken i adressen, så **den samme kode sættes ind på alle fire sider**.
+**Sprog:** dansk i `dkk_dk_den`, engelsk i `gbp_uk_eng`, `usd_us_eng` og `eur_eu_eng`. `survey.html` vælger selv sproget
+ud fra butikken i adressen, så **den samme kode sættes ind på alle fire sider**. `sprog/en.html` er den samme blok låst
+til engelsk – brug den, hvis en side skal være engelsk uanset adressen. Den laves af `sprog.js`: ret altid i
+`survey.html`, og kør `node templates/new-customer-survey/sprog.js` bagefter (en test fejler, hvis filen ikke passer).
 
-Svarene kan læses i biblen under **Klaviyo email → Customer survey → New customers**. Intet bliver skrevet til Klaviyo,
-Magento eller Navision.
+Svarene kan læses i biblen under **Klaviyo email → Customer survey → New customers**: de skrevne svar først, derefter
+spørgsmål 3 som søjler (samlet, pr. spor og pr. marked). Intet bliver skrevet til Klaviyo, Magento eller Navision.
 
 ## Personlige links
 
@@ -46,7 +55,7 @@ dertil, så den skal være præcis sådan. Ændr den ikke, når mailene er sendt
 1. Gå til **Content → Elements → Pages** i admin, og tryk **Add New Page**.
 2. Udfyld felterne:
    - **Enable Page:** Yes
-   - **Page Title:** ses kun i browserfanen, fx "Hjælp os med at gøre det lettere" (DK) / "Help us make it easier".
+   - **Page Title:** ses kun i browserfanen, fx "Vi vil gerne høre fra dig" (DK) / "We'd love to hear from you".
      Lad **Content Heading** være tom.
    - Under **Search Engine Optimization:** URL Key `new-customer-survey-2026`. Har I feltet **Meta Robots**, så vælg
      `NOINDEX,NOFOLLOW`.
@@ -74,10 +83,11 @@ feltet helt, og sæt filen ind igen.
 - **En kunde tæller én gang.** Ét besøg er ét svar, uanset hvor mange gange det er gemt undervejs. En kunde med
   personligt link tæller én gang, også på tværs af besøg og enheder, og det nyeste svar gælder.
 - **Genindlæser kunden siden**, står svarene der stadig; efter "Send svar" ses takken.
+- **Tastatur:** Ctrl+Enter (Cmd+Enter på Mac) i et felt sender svarene.
 - **Beskyttelse mod spam:** et skjult felt, som kun robotter udfylder, og et svar sendt hurtigere end 1,2 sekunder
   efter, at siden blev åbnet, bliver ignoreret.
-- **Tekst:** al tekst ligger i `STR` i blokkens script (dansk og engelsk), og spørgsmålenes svar-id'er i `QS`. Ændres
-  et spørgsmål, skal `server/survey/new-customer-survey.js` følge med; en test fejler, hvis de ikke passer sammen.
+- **Tekst:** al tekst ligger i `STR` i blokkens script (dansk og engelsk), og valgene i spørgsmål 3 i `QS`. Ændres et
+  spørgsmål, skal `server/survey/new-customer-survey.js` følge med; en test fejler, hvis de ikke passer sammen.
 - **Kode:** `api/survey.js` med `survey=new-customer-2026` (gemmer og læser), `server/survey/new-customer-survey.js`
   (regler), `server/survey/survey-store.js` (lager), `src/customer-survey.js` (siden i biblen) og
   `tests/new-customer-survey.test.js`.

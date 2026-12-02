@@ -3,59 +3,49 @@
 /* the page has its own heading in the block; Magento's Content Heading, when someone fills it in, would sit above it as
    a second h1 */
 h1.page-title{display:none!important}
-#wpnc{--red:#d10a11;--red2:#c30910;--ink:#111;--text:#3b3b3b;--muted:#707070;--line:#e0e0e0;--soft:#f6f6f6;--tint:#fdf3f3;container-type:inline-size;max-width:880px;margin:40px auto 72px;color:var(--ink);font-family:inherit;scroll-margin-top:120px}
+#wpnc{--red:#d10a11;--red2:#c30910;--ink:#111;--text:#3b3b3b;--muted:#707070;--line:#e0e0e0;--soft:#f6f6f6;--tint:#fdf3f3;container-type:inline-size;max-width:760px;margin:40px auto 72px;color:var(--ink);font-family:inherit;scroll-margin-top:120px}
 #wpnc *,#wpnc *::before,#wpnc *::after{box-sizing:border-box}
 #wpnc [hidden]{display:none!important}
-#wpnc .wpnc-card{background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.04),0 1px 2px rgba(0,0,0,.05),0 24px 56px -30px rgba(0,0,0,.25)}
-#wpnc .wpnc-art{position:relative;margin:10px 10px 0;aspect-ratio:2/1;background:#ecebe9;border-radius:4px;overflow:hidden}
-#wpnc .wpnc-art img{position:absolute;left:0;top:0;display:block;width:100%;height:100%;max-width:none;margin:0;object-fit:cover;object-position:50% 12%}
-#wpnc.is-js .wpnc-art img{opacity:0;transform:scale(1.06);transition:opacity .9s ease,transform 2.6s cubic-bezier(.16,.7,.12,1)}
-#wpnc.is-js .wpnc-art.is-shown img{opacity:1;transform:none}
-#wpnc .wpnc-panel{padding:22px 20px 24px}
+#wpnc .wpnc-card{padding:28px 22px 26px;background:#fff;border-radius:8px;box-shadow:0 0 0 1px rgba(0,0,0,.04),0 1px 2px rgba(0,0,0,.05),0 24px 56px -30px rgba(0,0,0,.25)}
+#wpnc .wpnc-face{display:block;width:64px;height:64px;max-width:none;margin:0 0 18px;border-radius:50%;object-fit:cover;object-position:50% 10%;background:#ecebe9;box-shadow:0 0 0 4px #fff,0 0 0 5px #f0dcdd}
 /* The theme paints every h1/h2 as a red gradient clipped to the text. The heading sets that gradient itself, so it
    never depends on the theme, and nothing else in the block is a heading. */
-#wpnc .wpnc-h{margin:0 0 10px;padding:0 0 .06em;font-family:inherit;font-size:26px;line-height:1.16;font-weight:700;letter-spacing:-.03em;color:var(--red);background:linear-gradient(0deg,#aa060b,#d10a11);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-transform:none;outline:none;text-wrap:balance}
-#wpnc .wpnc-intro{margin:0;font-size:15.5px;line-height:1.55;color:var(--text);max-width:58ch;text-wrap:pretty}
+#wpnc .wpnc-h{margin:0 0 10px;padding:0 0 .06em;font-family:inherit;font-size:27px;line-height:1.15;font-weight:700;letter-spacing:-.03em;color:var(--red);background:linear-gradient(0deg,#aa060b,#d10a11);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-transform:none;outline:none;text-wrap:balance}
+#wpnc .wpnc-intro{margin:0;font-size:16px;line-height:1.6;color:var(--text);max-width:56ch;text-wrap:pretty}
 #wpnc.is-intro .wpnc-head,#wpnc.is-intro form{animation:wpnc-in .6s cubic-bezier(.2,.7,.2,1) both}
 #wpnc.is-intro form{animation-delay:.12s}
 #wpnc .is-in{animation:wpnc-in .35s ease-out both}
 @keyframes wpnc-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#wpnc form{margin:0;padding:24px 0 0}
-#wpnc .wpnc-q{min-width:0;margin:0 0 26px;padding:0;border:0}
-#wpnc .wpnc-q.is-sub{margin:-12px 0 26px;padding:16px 14px 14px;background:var(--soft);border-radius:6px}
-/* a floated legend is laid out inside its fieldset like any block, not on the fieldset's top edge */
-#wpnc .wpnc-legend{float:left;display:flex;align-items:flex-start;gap:10px;width:100%;margin:0 0 12px;padding:0;font-family:inherit;font-size:17px;line-height:1.35;font-weight:700;color:var(--ink);-webkit-text-fill-color:currentColor;background:none;text-transform:none;letter-spacing:-.01em}
-#wpnc .is-sub .wpnc-legend{font-size:15.5px;margin-bottom:10px}
-#wpnc .wpnc-num{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-top:-1px;border-radius:50%;background:var(--soft);color:var(--red);font-size:13px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
-#wpnc .wpnc-opts{clear:both;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0;padding:0}
-#wpnc .wpnc-opt{position:relative;display:flex;align-items:center;gap:12px;min-height:50px;margin:0;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:15.5px;line-height:1.35;font-weight:400;color:var(--text);text-transform:none;letter-spacing:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background-color .15s,color .15s,box-shadow .15s}
-#wpnc .wpnc-opt:hover{border-color:#c9c9c9}
-#wpnc .wpnc-opt input{position:absolute;left:14px;top:50%;width:20px;height:20px;margin:-10px 0 0;opacity:0;pointer-events:none}
-#wpnc .wpnc-mark{position:relative;flex:0 0 auto;width:20px;height:20px;border:1.5px solid #bdbdbd;border-radius:50%;background:#fff;transition:border-color .15s,background-color .15s}
-#wpnc .wpnc-opts.is-multi .wpnc-mark{border-radius:4px}
-#wpnc .wpnc-mark::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .15s}
-#wpnc .wpnc-opts.is-multi .wpnc-mark::after{width:10px;height:6px;margin:-4.5px 0 0 -5px;border-radius:0;background:none;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) scale(0)}
-#wpnc .wpnc-opt input:checked+.wpnc-mark{border-color:var(--red);background:var(--red)}
-#wpnc .wpnc-opt input:checked+.wpnc-mark::after{transform:scale(1)}
-#wpnc .wpnc-opts.is-multi .wpnc-opt input:checked+.wpnc-mark::after{transform:rotate(-45deg) scale(1)}
-#wpnc .wpnc-opt input:focus-visible+.wpnc-mark{outline:2px solid var(--ink);outline-offset:2px}
-#wpnc .wpnc-opt.is-on{border-color:var(--red);background:var(--tint);color:var(--ink);box-shadow:0 0 0 1px var(--red) inset}
-#wpnc .wpnc-hint{clear:both;margin:-4px 0 10px;font-size:14px;line-height:1.45;color:var(--muted)}
-#wpnc textarea{display:block;width:100%;min-height:120px;max-height:360px;margin:0;padding:14px 16px;background:#fbfbfb;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:16px;line-height:1.55;color:var(--ink);box-shadow:none;resize:none;overflow:auto;transition:border-color .15s,box-shadow .15s,background-color .15s}
+#wpnc form{margin:0;padding:30px 0 0}
+#wpnc .wpnc-q{min-width:0;margin:0 0 30px;padding:0;border:0}
+/* the question text: a label for the two written ones, a legend for the tap - neither is a heading, so the theme's
+   heading paint never reaches them. A floated legend is laid out inside its fieldset like any block. */
+#wpnc .wpnc-label,#wpnc .wpnc-legend{float:none;display:flex;align-items:flex-start;gap:10px;width:100%;margin:0 0 6px;padding:0;font-family:inherit;font-size:17.5px;line-height:1.35;font-weight:700;color:var(--ink);-webkit-text-fill-color:currentColor;background:none;text-transform:none;letter-spacing:-.01em;cursor:default}
+#wpnc .wpnc-legend{float:left;margin-bottom:12px;font-size:16px}
+#wpnc .wpnc-num{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-top:-1px;border-radius:50%;background:var(--tint);color:var(--red);font-size:13px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+#wpnc .wpnc-hint{margin:0 0 12px 36px;font-size:14.5px;line-height:1.5;color:var(--muted);max-width:60ch}
+#wpnc textarea{display:block;width:100%;min-height:136px;max-height:400px;margin:0;padding:15px 16px;background:#fbfbfb;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;line-height:1.55;color:var(--ink);box-shadow:none;resize:none;overflow:auto;transition:border-color .15s,box-shadow .15s,background-color .15s}
 #wpnc textarea:hover{border-color:#cfcfcf}
 #wpnc textarea:focus{outline:none;background:#fff;border-color:#1a1a1a;box-shadow:0 0 0 4px rgba(17,17,17,.06)}
+#wpnc .wpnc-tap{padding:18px 0 0;border-top:1px solid #eee}
+#wpnc .wpnc-chips{clear:both;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0}
+#wpnc .wpnc-chip{position:relative;display:inline-flex;align-items:center;min-height:40px;margin:0;padding:8px 15px;background:#fff;border:1px solid var(--line);border-radius:999px;font-family:inherit;font-size:14.5px;line-height:1.2;font-weight:400;color:var(--text);text-transform:none;letter-spacing:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background-color .15s,color .15s,box-shadow .15s}
+#wpnc .wpnc-chip:hover{border-color:#c9c9c9;color:var(--ink)}
+#wpnc .wpnc-chip input{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+#wpnc .wpnc-chip input:focus-visible+span{outline:2px solid var(--ink);outline-offset:6px;border-radius:999px}
+#wpnc .wpnc-chip.is-on{border-color:var(--red);background:var(--tint);color:var(--red2);box-shadow:0 0 0 1px var(--red) inset}
 #wpnc .wpnc-err{margin:0 0 12px;font-size:14px;line-height:1.4;font-weight:500;color:var(--red)}
 #wpnc .wpnc-bar{display:flex;margin:4px 0 0}
-#wpnc .wpnc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin:0;padding:12px 28px;background:var(--red);border:0;border-radius:6px;color:#fff;font:inherit;font-size:15.5px;line-height:1;font-weight:600;letter-spacing:0;text-transform:none;text-decoration:none;cursor:pointer;box-shadow:0 1px 2px rgba(209,10,17,.25);transition:background-color .15s,opacity .2s,box-shadow .15s}
+#wpnc .wpnc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;margin:0;padding:12px 30px;background:var(--red);border:0;border-radius:8px;color:#fff;font:inherit;font-size:16px;line-height:1;font-weight:600;letter-spacing:0;text-transform:none;text-decoration:none;cursor:pointer;box-shadow:0 1px 2px rgba(209,10,17,.25);transition:background-color .15s,opacity .2s,box-shadow .15s}
 #wpnc .wpnc-btn:hover{background:var(--red2);color:#fff;box-shadow:0 6px 16px -6px rgba(209,10,17,.45)}
 #wpnc .wpnc-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 #wpnc .wpnc-btn:hover svg{transform:translateX(2px)}
 #wpnc .wpnc-btn.is-idle{opacity:.38;box-shadow:none}
 #wpnc .wpnc-btn[disabled]{opacity:.5;cursor:default}
 #wpnc .wpnc-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-#wpnc .wpnc-done{margin:24px 0 0;outline:none}
-#wpnc .wpnc-ok{display:flex;align-items:center;gap:14px;margin:0;padding:16px 18px 16px 14px;background:var(--soft);border-radius:6px}
-#wpnc .wpnc-ok p{margin:0;font-size:16px;line-height:1.55;color:var(--text);max-width:58ch}
+#wpnc .wpnc-done{margin:26px 0 0;outline:none}
+#wpnc .wpnc-ok{display:flex;align-items:center;gap:14px;margin:0;padding:16px 18px 16px 14px;background:var(--soft);border-radius:8px}
+#wpnc .wpnc-ok p{margin:0;font-size:16px;line-height:1.55;color:var(--text);max-width:56ch}
 #wpnc .wpnc-check{display:block;flex:0 0 auto;width:40px;height:40px;margin:0;fill:none;stroke:var(--red);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #wpnc .wpnc-check circle{stroke:#f3c9cb;stroke-dasharray:176;stroke-dashoffset:176}
 #wpnc .wpnc-check path{stroke-dasharray:40;stroke-dashoffset:40}
@@ -65,41 +55,42 @@ h1.page-title{display:none!important}
 @keyframes wpnc-draw{to{stroke-dashoffset:0}}
 #wpnc .wpnc-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 @container (min-width:560px){
-#wpnc .wpnc-art{margin:14px 14px 0;aspect-ratio:3/1}
-#wpnc .wpnc-art img{object-position:50% 18%}
-#wpnc .wpnc-panel{padding:32px 36px 30px}
-#wpnc .wpnc-h{font-size:32px}
-#wpnc .wpnc-intro{font-size:16.5px}
-#wpnc .wpnc-opts{grid-template-columns:repeat(2,minmax(0,1fr))}
-#wpnc .wpnc-q.is-sub{padding:18px 18px 16px}
+#wpnc .wpnc-card{padding:40px 44px 36px}
+#wpnc .wpnc-face{width:72px;height:72px;margin-bottom:20px}
+#wpnc .wpnc-h{font-size:34px}
+#wpnc .wpnc-intro{font-size:17px}
+#wpnc form{padding-top:36px}
+#wpnc .wpnc-q{margin-bottom:36px}
+#wpnc textarea{min-height:150px;padding:16px 18px}
 #wpnc .wpnc-btn{width:auto}
 }
-@container (min-width:820px){
-#wpnc .wpnc-panel{padding:44px 56px 40px}
+@container (min-width:700px){
+#wpnc .wpnc-card{padding:52px 64px 44px}
 #wpnc .wpnc-h{font-size:38px;line-height:1.1}
-#wpnc .wpnc-intro{font-size:17px}
-#wpnc form{padding-top:30px}
-#wpnc .wpnc-q{margin-bottom:30px}
-#wpnc .wpnc-q.is-sub{margin-top:-16px}
 }
 @media (max-width:640px){#wpnc{margin:12px auto 44px}}
-@media (prefers-reduced-motion:reduce){#wpnc *{animation:none!important;transition:none!important}#wpnc.is-js .wpnc-art img{opacity:1;transform:none}#wpnc .wpnc-check circle,#wpnc .wpnc-check path{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){#wpnc *{animation:none!important;transition:none!important}#wpnc .wpnc-check circle,#wpnc .wpnc-check path{stroke-dashoffset:0}}
 </style>
 <div class="wpnc-card">
-<figure class="wpnc-art" data-art>
-<img src="https://westpack.b-cdn.net/media/wysiwyg/Jewellery-boxes_woman.jpg?width=1024" srcset="https://westpack.b-cdn.net/media/wysiwyg/Jewellery-boxes_woman.jpg?width=640 640w, https://westpack.b-cdn.net/media/wysiwyg/Jewellery-boxes_woman.jpg?width=1024 1024w, https://westpack.b-cdn.net/media/wysiwyg/Jewellery-boxes_woman.jpg?width=1600 1600w" sizes="(min-width: 900px) 860px, 100vw" alt="" width="1024" height="1163" decoding="async" fetchpriority="high">
-</figure>
-<div class="wpnc-panel">
 <div class="wpnc-head">
-<h1 class="wpnc-h" data-t="h1" tabindex="-1">Hjælp os med at gøre det lettere</h1>
-<p class="wpnc-intro" data-t="intro" data-intro>Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang. Det er 5 korte spørgsmål og tager under 2 minutter.</p>
+<img class="wpnc-face" src="https://westpack.b-cdn.net/media/wysiwyg/Jewellery-boxes_woman.jpg?width=240" alt="" width="72" height="72" decoding="async">
+<h1 class="wpnc-h" data-t="h1" tabindex="-1">Vi vil gerne høre fra dig</h1>
+<p class="wpnc-intro" data-t="intro" data-intro>Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. To korte spørgsmål, med dine egne ord.</p>
 </div>
 <form novalidate data-form>
-<div data-qs></div>
-<fieldset class="wpnc-q" data-q="easier">
-<legend class="wpnc-legend"><span class="wpnc-num" aria-hidden="true">5</span><span data-t="q5">Hvad ville gøre det lettere for jer at bestille igen?</span></legend>
-<p class="wpnc-hint" id="wpnc-hint" data-t="hint">Med dine egne ord. Én sætning er nok.</p>
-<textarea name="easier" maxlength="1500" rows="4" aria-describedby="wpnc-hint"></textarea>
+<div class="wpnc-q">
+<label class="wpnc-label" for="wpnc-since"><span class="wpnc-num" aria-hidden="true">1</span><span data-t="q1">Hvordan er det gået med emballagen siden din første ordre?</span></label>
+<p class="wpnc-hint" id="wpnc-hint1" data-t="hint1">Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok.</p>
+<textarea id="wpnc-since" name="since" maxlength="1500" rows="5" aria-describedby="wpnc-hint1"></textarea>
+</div>
+<div class="wpnc-q">
+<label class="wpnc-label" for="wpnc-easier"><span class="wpnc-num" aria-hidden="true">2</span><span data-t="q2">Hvad ville gøre det lettere for dig at bestille hos os igen?</span></label>
+<p class="wpnc-hint" id="wpnc-hint2" data-t="hint2">Med dine egne ord.</p>
+<textarea id="wpnc-easier" name="easier" maxlength="1500" rows="5" aria-describedby="wpnc-hint2"></textarea>
+</div>
+<fieldset class="wpnc-q wpnc-tap" data-q="find">
+<legend class="wpnc-legend" data-t="q3">Og helt kort: Hvordan finder du os, når du skal bestille igen?</legend>
+<div class="wpnc-chips" data-chips></div>
 </fieldset>
 <p class="wpnc-err" role="alert" data-err hidden></p>
 <div class="wpnc-bar"><button class="wpnc-btn is-idle" type="submit" data-send><span data-t="button">Send svar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
@@ -107,7 +98,6 @@ h1.page-title{display:none!important}
 </form>
 <div class="wpnc-done" data-done tabindex="-1" hidden>
 <div class="wpnc-ok"><svg class="wpnc-check" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><path d="m21 33 7.5 7.5L44 25"/></svg><p data-t="thanks">Tak for hjælpen! Dine svar går direkte til os, der arbejder med at gøre det lettere at handle hos Westpack.</p></div>
-</div>
 </div>
 </div>
 <script>
@@ -119,99 +109,53 @@ h1.page-title{display:none!important}
   var SUBMIT = "https://project-4fcxa.vercel.app/api/survey?action=submit&survey=new-customer-2026";
   var STR = {
     da: {
-      h1: "Hjælp os med at gøre det lettere",
-      intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang. Det er 5 korte spørgsmål og tager under 2 minutter.",
-      q1: "Hvad bruger I emballagen til?",
-      q1_shop: "Egen smykkebutik eller guldsmed",
-      q1_brand: "Eget smykkebrand eller design",
-      q1_webshop: "Webshop",
-      q1_other_trade: "Anden butik eller branche",
-      q1_private: "Privat",
-      q2: "Har I haft brug for mere emballage siden jeres første ordre?",
-      q2_ordered_elsewhere: "Ja, og vi har bestilt et andet sted",
-      q2_not_yet: "Ja, men vi har ikke fået bestilt endnu",
-      q2_still_stock: "Nej, vi har stadig nok",
-      q2_one_off: "Nej, det var til en enkelt lejlighed",
-      q2_closed: "Vi er stoppet med forretningen",
-      q2b: "Hvorfor valgte I et andet sted? (vælg gerne flere)",
-      q2b_price: "Pris",
-      q2b_google: "Fandt dem først på Google",
-      q2b_speed: "Hurtigere levering",
-      q2b_range: "Andet sortiment",
-      q2b_other: "Andet",
-      q3: "Hvordan finder I frem til os, når I skal bestille igen?",
+      h1: "Vi vil gerne høre fra dig",
+      intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. To korte spørgsmål, med dine egne ord.",
+      q1: "Hvordan er det gået med emballagen siden din første ordre?",
+      hint1: "Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok.",
+      q2: "Hvad ville gøre det lettere for dig at bestille hos os igen?",
+      hint2: "Med dine egne ord.",
+      q3: "Og helt kort: Hvordan finder du os, når du skal bestille igen?",
       q3_google: "Søger på Google",
       q3_direct: "Går direkte til hjemmesiden",
-      q3_mail_link: "Bruger et link fra en mail",
+      q3_mail_link: "Via et link i en mail",
       q3_contact: "Kontakter jer",
       q3_dont_know: "Ved ikke",
-      q4: "Hvor længe holder en bestilling typisk hos jer?",
-      q4_lt1m: "Under 1 måned",
-      q4_1_3m: "1-3 måneder",
-      q4_3_6m: "3-6 måneder",
-      q4_6_12m: "6-12 måneder",
-      q4_gt12m: "Over et år",
-      q5: "Hvad ville gøre det lettere for jer at bestille igen?",
-      hint: "Med dine egne ord. Én sætning er nok.",
       button: "Send svar",
       sending: "Sender …",
       thanks: "Tak for hjælpen! Dine svar går direkte til os, der arbejder med at gøre det lettere at handle hos Westpack.",
       error: "Svaret kunne ikke gemmes. Prøv igen om lidt."
     },
     en: {
-      h1: "Help us make it easier",
-      intro: "Thank you for ordering from Westpack. We want to make your next order easier. It's 5 short questions and takes under 2 minutes.",
-      q1: "What do you use the packaging for?",
-      q1_shop: "Our own jewellery shop or goldsmith",
-      q1_brand: "Our own jewellery brand or design",
-      q1_webshop: "Webshop",
-      q1_other_trade: "Another shop or trade",
-      q1_private: "Private use",
-      q2: "Have you needed more packaging since your first order?",
-      q2_ordered_elsewhere: "Yes, and we ordered elsewhere",
-      q2_not_yet: "Yes, but we haven't ordered yet",
-      q2_still_stock: "No, we still have enough",
-      q2_one_off: "No, it was for a one-off occasion",
-      q2_closed: "We have closed the business",
-      q2b: "Why did you choose somewhere else? (choose as many as apply)",
-      q2b_price: "Price",
-      q2b_google: "Found them first on Google",
-      q2b_speed: "Faster delivery",
-      q2b_range: "A different range",
-      q2b_other: "Other",
-      q3: "How do you find us when you need to order again?",
+      h1: "We'd love to hear from you",
+      intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Two short questions, in your own words.",
+      q1: "How has it gone with the packaging since your first order?",
+      hint1: "Have you needed more, ordered somewhere else, or do you still have enough? Write freely. One sentence is enough.",
+      q2: "What would make it easier for you to order from us again?",
+      hint2: "In your own words.",
+      q3: "And quickly: how do you find us when you need to order again?",
       q3_google: "Search on Google",
       q3_direct: "Go straight to the website",
-      q3_mail_link: "Use a link from an e-mail",
+      q3_mail_link: "Through a link in an e-mail",
       q3_contact: "Contact you",
       q3_dont_know: "Don't know",
-      q4: "How long does an order usually last you?",
-      q4_lt1m: "Under 1 month",
-      q4_1_3m: "1-3 months",
-      q4_3_6m: "3-6 months",
-      q4_6_12m: "6-12 months",
-      q4_gt12m: "Over a year",
-      q5: "What would make it easier for you to order again?",
-      hint: "In your own words. One sentence is enough.",
       button: "Send answers",
       sending: "Sending …",
       thanks: "Thank you! Your answers go straight to the people working to make ordering from Westpack easier.",
       error: "Your answer could not be saved. Please try again in a moment."
     }
   };
-  // The questions in page order: the id the server knows, the strings' prefix in STR, and the answers' ids
-  // (server/survey/new-customer-survey.js holds the same lists; a test checks they agree). 2b is asked only of those
-  // who ordered elsewhere, and takes several answers.
+  // The written questions (the field's name is the id the server knows), and the one optional tap with its answers'
+  // ids (server/survey/new-customer-survey.js holds the same lists; a test checks they agree).
+  var WRITTEN = ["since", "easier"];
   var QS = [
-    { id: "use", key: "q1", n: 1, opts: ["shop", "brand", "webshop", "other_trade", "private"] },
-    { id: "need", key: "q2", n: 2, opts: ["ordered_elsewhere", "not_yet", "still_stock", "one_off", "closed"] },
-    { id: "why_elsewhere", key: "q2b", multi: true, when: ["need", "ordered_elsewhere"], opts: ["price", "google", "speed", "range", "other"] },
-    { id: "find", key: "q3", n: 3, opts: ["google", "direct", "mail_link", "contact", "dont_know"] },
-    { id: "lasts", key: "q4", n: 4, opts: ["lt1m", "1_3m", "3_6m", "6_12m", "gt12m"] }
+    { id: "find", key: "q3", opts: ["google", "direct", "mail_link", "contact", "dont_know"] }
   ];
   // Store path -> language. The page is made in these four stores; UK, US and EU read English.
   var STORE_LANG = { dkk_dk_den: "da", gbp_uk_eng: "en", usd_us_eng: "en", eur_eu_eng: "en" };
-  var SENT = 6;
+  // A written answer counts from this many letters (spaces not counted), as the server requires.
+  var MIN_LETTERS = 3;
+  var SENT = 4;
   var seg = (location.pathname.split("/")[1] || "").toLowerCase();
   var store = STORE_LANG[seg] ? seg : "";
   var want = store ? STORE_LANG[store] : (document.documentElement.lang || "en").slice(0, 2);
@@ -240,92 +184,73 @@ h1.page-title{display:none!important}
   }
   // Every save of this visit is numbered, so the last one made wins even when an earlier one reaches the server after it.
   var seq = parseInt(mem.get("wpnc-seq"), 10) || 0;
-  var S = { use: "", need: "", why_elsewhere: [], find: "", lasts: "", easier: "", step: 0 };
+  var S = { since: "", easier: "", find: "", step: 0 };
   // what this visit has answered so far, so a reload in the same tab keeps it
-  try { var kept = JSON.parse(mem.get("wpnc-s") || "null"); if (kept && typeof kept === "object") for (var k in S) if (kept[k] != null && typeof kept[k] === typeof S[k] && Array.isArray(kept[k]) === Array.isArray(S[k])) S[k] = kept[k]; } catch (e) {}
+  try { var kept = JSON.parse(mem.get("wpnc-s") || "null"); if (kept && typeof kept === "object") for (var k in S) if (kept[k] != null && typeof kept[k] === typeof S[k]) S[k] = kept[k]; } catch (e) {}
 
-  // The photograph fades in once it has arrived, and the card's content rises in once, on arrival
   root.classList.add("is-js");
   if (!reduce) { root.classList.add("is-intro"); setTimeout(function () { root.classList.remove("is-intro"); }, 1400); }
-  var art = q("[data-art]"), img = art && art.querySelector("img");
-  if (img) {
-    var shown = function () { art.classList.add("is-shown"); };
-    if (img.complete && img.naturalWidth) shown();
-    else { img.addEventListener("load", shown); img.addEventListener("error", shown); }
-  }
 
-  // Questions 1-4 are built from QS and STR, so the page and its strings cannot drift apart
-  var holder = q("[data-qs]");
+  // The tap's answers are built from QS and STR, so the page and its strings cannot drift apart
   QS.forEach(function (Q) {
-    var fs = document.createElement("fieldset");
-    fs.className = "wpnc-q" + (Q.when ? " is-sub" : "");
-    fs.setAttribute("data-q", Q.id);
-    var lg = document.createElement("legend");
-    lg.className = "wpnc-legend";
-    if (Q.n) { var num = document.createElement("span"); num.className = "wpnc-num"; num.setAttribute("aria-hidden", "true"); num.textContent = String(Q.n); lg.appendChild(num); }
-    var title = document.createElement("span"); title.textContent = T[Q.key]; lg.appendChild(title);
-    fs.appendChild(lg);
-    var box = document.createElement("div");
-    box.className = "wpnc-opts" + (Q.multi ? " is-multi" : "");
+    var box = q('[data-q="' + Q.id + '"] [data-chips]');
     Q.opts.forEach(function (id) {
-      var label = document.createElement("label"), input = document.createElement("input"), mark = document.createElement("span"), txt = document.createElement("span");
-      label.className = "wpnc-opt";
-      input.type = Q.multi ? "checkbox" : "radio";
+      var label = document.createElement("label"), input = document.createElement("input"), txt = document.createElement("span");
+      label.className = "wpnc-chip";
+      input.type = "radio";
       input.name = "wpnc-" + Q.id;
       input.value = id;
-      mark.className = "wpnc-mark";
-      mark.setAttribute("aria-hidden", "true");
       txt.textContent = T[Q.key + "_" + id];
-      label.appendChild(input); label.appendChild(mark); label.appendChild(txt);
+      label.appendChild(input); label.appendChild(txt);
       box.appendChild(label);
     });
-    fs.appendChild(box);
-    holder.appendChild(fs);
   });
 
   qa("[data-t]").forEach(function (el) { var key = el.getAttribute("data-t"); if (typeof T[key] === "string") el.textContent = T[key]; });
-  var ta = q("textarea[name=easier]");
+  var fields = {};
+  WRITTEN.forEach(function (id) { fields[id] = q('textarea[name="' + id + '"]'); });
   var btn = q("[data-send]");
 
   function letters(s) { return String(s || "").replace(/\s/g, "").length; }
-  function answeredAny() { return Boolean(S.use || S.need || S.find || S.lasts || letters(S.easier)); }
+  function wrote() { return WRITTEN.some(function (id) { return letters(S[id]) >= MIN_LETTERS; }); }
   // the furthest question answered; it never goes back within a visit, so a later save is never read as less finished
   function reach() {
     var n = 0;
-    if (S.use) n = 1; if (S.need) n = 2; if (S.find) n = 3; if (S.lasts) n = 4; if (letters(S.easier)) n = 5;
+    if (letters(S.since) >= MIN_LETTERS) n = 1;
+    if (letters(S.easier) >= MIN_LETTERS) n = 2;
+    if (S.find) n = 3;
     S.step = Math.max(S.step || 0, n);
     return S.step;
   }
   function keep() { mem.set("wpnc-s", JSON.stringify(S)); }
-  // Reflect S on the page: the chosen cards, and 2b only while "ordered elsewhere" is the answer to 2
   function paint() {
     QS.forEach(function (Q) {
-      if (Q.when) q('[data-q="' + Q.id + '"]').hidden = S[Q.when[0]] !== Q.when[1];
       qa('input[name="wpnc-' + Q.id + '"]').forEach(function (input) {
-        input.checked = Q.multi ? S[Q.id].indexOf(input.value) >= 0 : S[Q.id] === input.value;
+        input.checked = S[Q.id] === input.value;
         input.parentNode.classList.toggle("is-on", input.checked);
       });
     });
-    btn.classList.toggle("is-idle", !answeredAny());
+    btn.classList.toggle("is-idle", !wrote());
   }
   function payload(step) {
     seq++; mem.set("wpnc-seq", String(seq));
-    return { k: token, sid: sid, seq: seq, store: store, lang: L, use: S.use, need: S.need, why_elsewhere: S.need === "ordered_elsewhere" ? S.why_elsewhere : [], find: S.find, lasts: S.lasts, easier: S.easier, step: step, hp: q("input[name=hp]").value, ms: Date.now() - started };
+    return { k: token, sid: sid, seq: seq, store: store, lang: L, since: S.since, easier: S.easier, find: S.find, step: step, hp: q("input[name=hp]").value, ms: Date.now() - started };
   }
+  // Nothing is saved until there are words: an answer without them is not one the server keeps
   function save(step) {
-    if (!window.fetch || !answeredAny()) return Promise.reject(new Error("no"));
+    if (!window.fetch || !wrote()) return Promise.reject(new Error("no"));
     return fetch(SUBMIT, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify(payload(step)), keepalive: true })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
   }
-  // Progress is saved after each answer, a moment after the last tap, so a run of taps is one save. Until Send, a save
-  // that fails is not the customer's concern: the next one, or Send, carries everything.
+  // Progress is saved after each answer (a field left, a tap), a moment later, so a run of taps is one save. Until
+  // Send, a save that fails is not the customer's concern: the next one, or Send, carries everything.
   var timer = 0, dirty = false;
+  var done = Boolean(mem.get("wpnc-done-" + (token || sid)));
   function saveSoon() {
     dirty = true;
     clearTimeout(timer);
-    timer = setTimeout(function () { timer = 0; if (!dirty || done) return; dirty = false; save(reach()).catch(function () { dirty = true; }); }, 700);
+    timer = setTimeout(function () { timer = 0; if (!dirty || done || !wrote()) return; dirty = false; save(reach()).catch(function () { dirty = true; }); }, 700);
   }
-  var done = Boolean(mem.get("wpnc-done-" + (token || sid)));
 
   function restart(el) { el.classList.remove("is-in"); void el.offsetWidth; el.classList.add("is-in"); }
   function err(msg) {
@@ -341,15 +266,16 @@ h1.page-title{display:none!important}
     if (silent) return;
     restart(d);
     try { d.focus({ preventScroll: true }); } catch (e) { d.focus(); }
-    var top = q(".wpnc-panel").getBoundingClientRect().top;
+    var top = q(".wpnc-card").getBoundingClientRect().top;
     if (top < 70) window.scrollTo({ top: window.pageYOffset + top - 90, behavior: reduce ? "auto" : "smooth" });
   }
-  function grow() { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 360) + "px"; }
+  // A field grows with the answer, so a long answer never hides behind a scrollbar.
+  function grow(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 400) + "px"; }
 
   function send() {
-    S.easier = ta.value.trim();
+    WRITTEN.forEach(function (id) { S[id] = fields[id].value.trim(); });
     keep();
-    if (!answeredAny()) { var first = q("input[name=wpnc-use]"); if (first) first.focus(); return; }
+    if (!wrote()) { fields.since.focus(); return; }
     clearTimeout(timer); timer = 0; dirty = false;
     var label = btn.innerHTML;
     btn.disabled = true; btn.textContent = T.sending;
@@ -362,27 +288,22 @@ h1.page-title{display:none!important}
       .then(function () { btn.disabled = false; btn.innerHTML = label; });
   }
 
-  q("[data-form]").addEventListener("change", function (e) {
-    var t = e.target;
-    if (!t || !t.name) return;
-    if (t === ta) { S.easier = ta.value.trim(); reach(); keep(); if (letters(S.easier)) saveSoon(); return; }
-    var Q = null;
-    QS.forEach(function (x) { if ("wpnc-" + x.id === t.name) Q = x; });
-    if (!Q) return;
-    if (Q.multi) S[Q.id] = qa('input[name="' + t.name + '"]').filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
-    else S[Q.id] = t.value;
-    // 2b belongs to "ordered elsewhere": another answer to 2 clears it
-    if (Q.id === "need" && S.need !== "ordered_elsewhere") S.why_elsewhere = [];
-    reach(); keep(); paint();
-    if (Q.id === "need" && S.need === "ordered_elsewhere") restart(q('[data-q="why_elsewhere"]'));
-    q("[data-err]").hidden = true;
-    saveSoon();
+  WRITTEN.forEach(function (id) {
+    var ta = fields[id];
+    ta.addEventListener("input", function () { grow(ta); S[id] = ta.value.trim(); keep(); dirty = true; btn.classList.toggle("is-idle", !wrote()); if (wrote()) q("[data-err]").hidden = true; });
+    ta.addEventListener("change", function () { S[id] = ta.value.trim(); reach(); keep(); saveSoon(); });
+    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
   });
-  ta.addEventListener("input", function () { grow(); S.easier = ta.value.trim(); keep(); dirty = true; btn.classList.toggle("is-idle", !answeredAny()); });
-  ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
+  QS.forEach(function (Q) {
+    qa('input[name="wpnc-' + Q.id + '"]').forEach(function (input) {
+      input.addEventListener("change", function () { S[Q.id] = input.value; reach(); keep(); paint(); saveSoon(); });
+      // the tap is optional: tapping the chosen answer again takes it back
+      input.addEventListener("click", function () { if (S[Q.id] === input.value && input.checked) { setTimeout(function () { if (S[Q.id] !== input.value) return; input.checked = false; S[Q.id] = ""; keep(); paint(); saveSoon(); }, 0); } });
+    });
+  });
   q("[data-form]").addEventListener("submit", function (e) { e.preventDefault(); if (!btn.disabled) send(); });
   // Leaving with an answer not yet saved: one last save, which keepalive carries after the page has gone
-  window.addEventListener("pagehide", function () { if (dirty && !done && answeredAny()) { dirty = false; save(reach()).catch(function () {}); } });
+  window.addEventListener("pagehide", function () { if (dirty && !done && wrote()) { dirty = false; save(reach()).catch(function () {}); } });
 
   // The store's newsletter popup (Klaviyo's "The Insert") opens on every page a few seconds in. On the lapsed-customer
   // survey it took the keyboard while the customer was writing and locked the page's scrolling (23/11), so on this page
@@ -400,7 +321,7 @@ h1.page-title{display:none!important}
   unlock();
 
   if (done) showDone(true);
-  else { ta.value = S.easier; if (S.easier) grow(); paint(); }
+  else { WRITTEN.forEach(function (id) { fields[id].value = S[id]; if (S[id]) grow(fields[id]); }); paint(); }
 })();
 </script>
 </div>

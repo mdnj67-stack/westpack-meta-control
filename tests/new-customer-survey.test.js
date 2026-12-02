@@ -1,6 +1,7 @@
 // The new-customer survey: customers with a first webshop order and no second one (server/survey/new-customer-survey.js,
 // templates/new-customer-survey/survey.html, api/survey.js with survey=new-customer-2026, the "New customers" switch in
-// src/customer-survey.js).
+// src/customer-survey.js). Since 2026-12-02 two questions in the customer's own words and one optional tap - the owner:
+// "det giver så ærlige og komplette svar".
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -9,64 +10,48 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const survey = require("../server/survey/new-customer-survey");
 const lapsed = require("../server/survey/customer-survey");
-const BLOCK = path.join(ROOT, "templates", "new-customer-survey", "survey.html");
-const readBlock = () => fs.readFileSync(BLOCK, "utf8");
+const DIR = path.join(ROOT, "templates", "new-customer-survey");
+const readBlock = () => fs.readFileSync(path.join(DIR, "survey.html"), "utf8");
 const strOf = (html) => Function(`return ${html.match(/var STR = (\{[\s\S]*?\n  \});/)[1]}`)();
 
 const ok = (extra = {}) => Object.assign({
   k: "ab12cd34", sid: "visit0001aa", seq: 3, store: "dkk_dk_den", lang: "da",
-  use: "shop", need: "ordered_elsewhere", why_elsewhere: ["google", "price"], find: "google", lasts: "1_3m",
-  easier: "Hurtigere levering til Jylland", step: 6, ms: 9000,
+  since: "Vi har bestilt et andet sted, de var hurtigere", easier: "En genbestillingsknap", find: "google", step: 4, ms: 9000,
 }, extra);
 
-test("a valid answer keeps only known fields, its picks in the page's order", () => {
-  const { record } = survey.sanitizeSubmission(ok({ evil: "<script>", email: "a@b.dk", reason: "price" }), { now: Date.parse("2026-12-02T10:00:00Z") });
+test("a valid answer keeps only known fields", () => {
+  const { record } = survey.sanitizeSubmission(ok({ evil: "<script>", email: "a@b.dk", reason: "price", use: "shop", need: "not_yet" }), { now: Date.parse("2026-12-02T10:00:00Z") });
   assert.equal(record.survey, "new-customer-2026");
   assert.equal(record.at, "2026-12-02T10:00:00.000Z");
   assert.deepEqual(
-    [record.token, record.sid, record.seq, record.store, record.lang, record.use, record.need, record.find, record.lasts, record.step],
-    ["ab12cd34", "visit0001aa", 3, "dkk_dk_den", "da", "shop", "ordered_elsewhere", "google", "1_3m", 6],
+    [record.token, record.sid, record.seq, record.store, record.lang, record.since, record.easier, record.find, record.step],
+    ["ab12cd34", "visit0001aa", 3, "dkk_dk_den", "da", "Vi har bestilt et andet sted, de var hurtigere", "En genbestillingsknap", "google", 4],
   );
-  assert.deepEqual(record.why_elsewhere, ["price", "google"], "each once, in the page's order");
-  assert.equal(record.easier, "Hurtigere levering til Jylland");
-  for (const key of ["evil", "email", "reason"]) assert.equal(record[key], undefined, key);
+  // the first version's lists are gone, and nothing else a client sends is kept
+  for (const key of ["evil", "email", "reason", "use", "need", "why_elsewhere", "lasts"]) assert.equal(record[key], undefined, key);
 });
 
-test("every question is a closed list: an id the page cannot send is refused", () => {
-  for (const [field, value] of [["use", "shopping"], ["need", "maybe"], ["find", "bing"], ["lasts", "forever"], ["why_elsewhere", ["price", "cheaper"]], ["use", 3], ["need", ["not_yet"]]]) {
-    assert.ok(survey.sanitizeSubmission(ok({ [field]: value })).error, `${field}=${JSON.stringify(value)}`);
-  }
-  // the lists are exactly the ones the brief named
-  const ids = Object.fromEntries(survey.QUESTIONS.map((q) => [q.id, q.options.map((o) => o.id)]));
-  assert.deepEqual(ids, {
-    use: ["shop", "brand", "webshop", "other_trade", "private"],
-    need: ["ordered_elsewhere", "not_yet", "still_stock", "one_off", "closed"],
-    why_elsewhere: ["price", "google", "speed", "range", "other"],
-    find: ["google", "direct", "mail_link", "contact", "dont_know"],
-    lasts: ["lt1m", "1_3m", "3_6m", "6_12m", "gt12m"],
-  });
-  assert.equal(survey.QUESTIONS.filter((q) => q.multi).map((q) => q.id).join(), "why_elsewhere", "only 2b takes several");
+test("two written questions and one optional tap, with the lists the owner gave", () => {
+  assert.deepEqual(survey.WRITTEN.map((w) => [w.id, w.key, w.max]), [["since", "q1", 1500], ["easier", "q2", 1500]]);
+  assert.deepEqual(survey.QUESTIONS.map((q) => [q.id, q.key, q.options.map((o) => o.id)]), [["find", "q3", ["google", "direct", "mail_link", "contact", "dont_know"]]]);
+  assert.equal(survey.SENT_STEP, 4);
 });
 
-test("question 2b is kept only with 'ordered elsewhere'", () => {
-  assert.deepEqual(survey.sanitizeSubmission(ok({ need: "not_yet", why_elsewhere: ["price"] })).record.why_elsewhere, []);
-  assert.deepEqual(survey.sanitizeSubmission(ok({ need: "", why_elsewhere: ["price"] })).record.why_elsewhere, []);
-  assert.deepEqual(survey.sanitizeSubmission(ok({ why_elsewhere: ["other", "other", "speed"] })).record.why_elsewhere, ["speed", "other"]);
-  assert.deepEqual(survey.sanitizeSubmission(ok({ why_elsewhere: "range" })).record.why_elsewhere, ["range"], "a single pick sent as a string");
-  // an unknown id is refused whatever question 2 says - only a broken client sends one
-  assert.ok(survey.sanitizeSubmission(ok({ need: "still_stock", why_elsewhere: ["bogus"] })).error);
-});
-
-test("an answer must answer something; partial progress is kept with its step", () => {
-  const empty = { k: "ab12cd34", sid: "visit0001aa", ms: 9000 };
-  assert.ok(survey.sanitizeSubmission(empty).error);
-  assert.ok(survey.sanitizeSubmission(Object.assign({}, empty, { easier: "   \n " })).error);
-  assert.ok(survey.sanitizeSubmission(Object.assign({}, empty, { use: "" })).error);
-  const first = survey.sanitizeSubmission(Object.assign({}, empty, { use: "brand", step: 1 })).record;
-  assert.deepEqual([first.use, first.need, first.why_elsewhere, first.find, first.easier, first.step], ["brand", "", [], "", "", 1]);
-  assert.equal(survey.sanitizeSubmission(Object.assign({}, empty, { easier: "Gratis fragt", step: 5 })).record.step, 5, "question 5 alone is an answer");
+test("an answer needs words in at least one written field; the tap is optional and a closed list", () => {
+  const base = { k: "ab12cd34", sid: "visit0001aa", ms: 9000 };
+  const sub = (extra) => survey.sanitizeSubmission(Object.assign({}, base, extra));
+  assert.ok(sub({}).error);
+  assert.ok(sub({ find: "google" }).error, "a tap alone is not an answer");
+  assert.ok(sub({ since: "ok", easier: " \n " }).error, "two letters are not words");
+  assert.equal(sub({ since: "Fint", step: 1 }).record.since, "Fint");
+  assert.equal(sub({ easier: "Gratis fragt" }).record.easier, "Gratis fragt", "the second field alone is an answer");
+  assert.equal(sub({ easier: "Gratis fragt" }).record.find, "", "the tap can be skipped");
+  for (const find of ["bing", 3, ["google"], "Google"]) assert.ok(survey.sanitizeSubmission(ok({ find })).error, `find=${JSON.stringify(find)}`);
+  assert.equal(survey.sanitizeSubmission(ok({ find: "" })).record.find, "");
+  // partial progress keeps its step; anything else reads as sent
+  assert.equal(survey.sanitizeSubmission(ok({ step: 2 })).record.step, 2);
   assert.equal(survey.sanitizeSubmission(ok({ step: 9 })).record.step, survey.SENT_STEP);
-  assert.equal(survey.sanitizeSubmission(ok({ step: 2.5 })).record.step, survey.SENT_STEP);
+  assert.equal(survey.sanitizeSubmission(ok({ step: 1.5 })).record.step, survey.SENT_STEP);
   assert.equal(survey.sanitizeSubmission(ok({ seq: -1 })).record.seq, null);
   assert.equal(survey.sanitizeSubmission(ok({ seq: "x" })).record.seq, null);
 });
@@ -87,8 +72,9 @@ test("bots are swallowed, not refused; texts are capped and cleaned", () => {
   assert.equal(survey.sanitizeSubmission(ok({ hp: "http://spam" })).drop, "honeypot");
   assert.equal(survey.sanitizeSubmission(ok({ ms: 300 })).drop, "too_fast");
   assert.equal(survey.MIN_FILL_MS, lapsed.MIN_FILL_MS, "the same guard as the lapsed survey");
-  const r = survey.sanitizeSubmission(ok({ easier: "a\u0000b" + "x".repeat(3000) })).record;
-  assert.equal(r.easier.includes("\u0000"), false);
+  const r = survey.sanitizeSubmission(ok({ since: "a\u0000b" + "x".repeat(3000), easier: "y".repeat(2000) })).record;
+  assert.equal(r.since.includes("\u0000"), false);
+  assert.equal(r.since.length, 1500);
   assert.equal(r.easier.length, 1500);
   assert.equal(survey.sanitizeSubmission(ok({ easier: "god \u{1F600} service, æøå" })).record.easier, "god \u{1F600} service, æøå");
   assert.ok(survey.sanitizeSubmission("nope").error);
@@ -136,56 +122,58 @@ const RECIPIENTS = [
   { token: "eeee5555", firma: "US E", spor: "Smykkeæsker uden logo", marked: "", store: "usd_us_eng", gruppe: "send" },
 ];
 
-test("summarize: one answer per customer, counted overall, by track and by market, with the written answers", () => {
+test("summarize: one answer per customer, the written answers with their customer, and the tap counted", () => {
   const responses = [
     // customer A: two saves in one visit - the later-numbered one wins, even though it reached the server first
-    { token: "aaaa1111", sid: "visita0001", seq: 4, at: "2026-12-02T09:00:05Z", use: "shop", need: "ordered_elsewhere", why_elsewhere: ["price", "google"], find: "google", lasts: "1_3m", easier: "Lavere fragt", step: 6 },
-    { token: "aaaa1111", sid: "visita0001", seq: 2, at: "2026-12-02T09:00:09Z", use: "shop", need: "not_yet", why_elsewhere: [], find: "", lasts: "", easier: "", step: 2 },
+    { token: "aaaa1111", sid: "visita0001", seq: 4, at: "2026-12-02T09:00:05Z", since: "Bestilt andetsteds", easier: "Lavere fragt", find: "google", step: 4 },
+    { token: "aaaa1111", sid: "visita0001", seq: 2, at: "2026-12-02T09:00:09Z", since: "Bestilt", easier: "", find: "", step: 1 },
     // customer B: an earlier visit, then a later one that only got to question 1 - the later visit is the answer
-    { token: "bbbb2222", sid: "visitb0001", seq: 9, at: "2026-12-01T08:00:00Z", use: "webshop", need: "still_stock", why_elsewhere: [], find: "direct", lasts: "6_12m", easier: "Ingenting", step: 6 },
-    { token: "bbbb2222", sid: "visitb0002", seq: 1, at: "2026-12-02T10:00:00Z", use: "brand", need: "", why_elsewhere: [], find: "", lasts: "", easier: "", step: 1 },
+    { token: "bbbb2222", sid: "visitb0001", seq: 9, at: "2026-12-01T08:00:00Z", since: "Fine", easier: "Nothing", find: "direct", step: 4 },
+    { token: "bbbb2222", sid: "visitb0002", seq: 1, at: "2026-12-02T10:00:00Z", since: "Still have plenty", easier: "", find: "", step: 1 },
     // without a personal link: its store gives the market
-    { token: null, sid: "visitanon01", seq: 1, at: "2026-12-02T11:00:00Z", use: "private", need: "one_off", why_elsewhere: [], find: "dont_know", lasts: "gt12m", easier: "", step: 6, store: "gbp_uk_eng" },
+    { token: null, sid: "visitanon01", seq: 1, at: "2026-12-02T11:00:00Z", since: "", easier: "Faster delivery", find: "dont_know", step: 4, store: "gbp_uk_eng" },
     // the control group was never mailed: counted, and shown apart
-    { token: "dddd4444", sid: "visitd0001", seq: 1, at: "2026-12-02T12:00:00Z", use: "other_trade", need: "closed", why_elsewhere: [], find: "", lasts: "", easier: "Vi er lukket", step: 6 },
+    { token: "dddd4444", sid: "visitd0001", seq: 1, at: "2026-12-02T12:00:00Z", since: "Vi er lukket", easier: "", find: "", step: 4 },
     // a link with no recipient list row; a customer whose market comes from the store on the list
-    { token: "zzzz9999", sid: "visitz0001", seq: 1, at: "2026-12-02T13:00:00Z", use: "shop", step: 1 },
-    { token: "eeee5555", sid: "visite0001", seq: 1, at: "2026-12-02T14:00:00Z", use: "shop", need: "not_yet", step: 2, store: "usd_us_eng" },
+    { token: "zzzz9999", sid: "visitz0001", seq: 1, at: "2026-12-02T13:00:00Z", since: "Hmm hmm", find: "google", step: 3 },
+    { token: "eeee5555", sid: "visite0001", seq: 1, at: "2026-12-02T14:00:00Z", easier: "Reorder button", find: "mail_link", step: 3, store: "usd_us_eng" },
     // a test is left out unless asked for
-    { token: null, sid: "visittest1", test: true, at: "2026-12-02T15:00:00Z", use: "shop", easier: "test", step: 6 },
+    { token: null, sid: "visittest1", test: true, at: "2026-12-02T15:00:00Z", since: "test test", step: 4 },
   ];
   const s = survey.summarize({ responses, recipients: RECIPIENTS });
   assert.equal(s.survey, "new-customer-2026");
   assert.equal(s.totals.answers, 6);
   assert.deepEqual(
     [s.totals.recipients, s.totals.sendGroup, s.totals.controlGroup, s.totals.fromRecipients, s.totals.fromSendGroup, s.totals.fromControlGroup, s.totals.anonymous, s.totals.unknownToken, s.totals.finished, s.totals.written],
-    [5, 4, 1, 4, 3, 1, 1, 1, 3, 2],
+    [5, 4, 1, 4, 3, 1, 1, 1, 3, 6],
   );
-  const a = s.answers.find((x) => x.token === "aaaa1111");
-  assert.equal(a.need, "ordered_elsewhere", "the visit's last save by number, not by arrival");
-  assert.equal(s.answers.find((x) => x.token === "bbbb2222").use, "brand", "the customer's latest visit");
+  assert.equal(s.answers.find((x) => x.token === "aaaa1111").easier, "Lavere fragt", "the visit's last save by number, not by arrival");
+  assert.equal(s.answers.find((x) => x.token === "bbbb2222").since, "Still have plenty", "the customer's latest visit");
 
-  const q = (id) => s.questions.find((x) => x.id === id);
-  const count = (id, opt) => q(id).options.find((o) => o.id === opt).count;
-  assert.deepEqual([q("use").answered, count("use", "shop"), count("use", "brand"), count("use", "private"), count("use", "other_trade"), count("use", "webshop")], [6, 3, 1, 1, 1, 0]);
-  assert.deepEqual([q("need").answered, count("need", "ordered_elsewhere"), count("need", "not_yet"), count("need", "one_off"), count("need", "closed")], [4, 1, 1, 1, 1]);
-  assert.deepEqual([q("why_elsewhere").answered, count("why_elsewhere", "price"), count("why_elsewhere", "google"), count("why_elsewhere", "speed")], [1, 1, 1, 0]);
-  assert.equal(q("why_elsewhere").multi, true);
-  assert.deepEqual(q("why_elsewhere").when, { need: "ordered_elsewhere" });
-  assert.deepEqual([q("lasts").answered, count("lasts", "1_3m"), count("lasts", "gt12m")], [2, 1, 1]);
-
-  // by track: the list's tracks in their order, those with no link last; sent counts only the send group
-  assert.deepEqual(s.byTrack.map((g) => [g.id, g.sent, g.answeredFromSent, g.answers]), [
-    ["Smykkeæsker med logo", 2, 1, 1],
-    ["Smykkeæsker uden logo", 1, 1, 1],
-    ["Poser/gaveæsker uden logo", 1, 1, 1],
-    ["Andet", 0, 0, 1],
-    ["", 0, 0, 2],
+  // the written answers, newest first: both fields, with the customer they came from
+  assert.deepEqual(s.written.map((w) => [w.since, w.easier, w.firma, w.spor, w.marked, w.find]), [
+    ["", "Reorder button", "US E", "Smykkeæsker uden logo", "US", "mail_link"],
+    ["Hmm hmm", "", "", "", "", "google"],
+    ["Vi er lukket", "", "Control D", "Andet", "EU", ""],
+    ["", "Faster delivery", "", "", "UK", "dont_know"],
+    ["Still have plenty", "", "Brand B", "Poser/gaveæsker uden logo", "UK", ""],
+    ["Bestilt andetsteds", "Lavere fragt", "Smykke A", "Smykkeæsker med logo", "DK", "google"],
   ]);
-  assert.equal(s.byTrack[0].questions.use.counts.shop, 1);
-  assert.equal(s.byTrack[0].questions.why_elsewhere.counts.google, 1);
-  // by market: DK, UK, US, EU first; an answer without a link counts in its store's market; a recipient without a
-  // market counts in its link's store
+  assert.deepEqual(s.writtenQuestions.map((w) => [w.id, w.answered]), [["since", 4], ["easier", 3]]);
+
+  // the tap: overall, by track and by market
+  const find = s.questions.find((x) => x.id === "find");
+  assert.equal(find.optional, true);
+  assert.deepEqual([find.answered, ...find.options.map((o) => o.count)], [4, 2, 0, 1, 0, 1]);
+  assert.deepEqual(s.byTrack.map((g) => [g.id, g.sent, g.answeredFromSent, g.answers, g.questions.find.answered]), [
+    ["Smykkeæsker med logo", 2, 1, 1, 1],
+    ["Smykkeæsker uden logo", 1, 1, 1, 1],
+    ["Poser/gaveæsker uden logo", 1, 1, 1, 0],
+    ["Andet", 0, 0, 1, 0],
+    ["", 0, 0, 2, 2],
+  ]);
+  // DK, UK, US, EU first; an answer without a link counts in its store's market; a recipient without a market counts
+  // in its link's store
   assert.deepEqual(s.byMarket.map((g) => [g.id, g.sent, g.answeredFromSent, g.answers]), [
     ["DK", 2, 1, 1],
     ["UK", 1, 1, 2],
@@ -193,13 +181,7 @@ test("summarize: one answer per customer, counted overall, by track and by marke
     ["EU", 0, 0, 1],
     ["", 0, 0, 1],
   ]);
-  assert.deepEqual(s.byMarket.find((g) => g.id === "UK").questions.use.counts, { shop: 0, brand: 1, webshop: 0, other_trade: 0, private: 1 });
-
-  // question 5 in their own words, with the customer it came from
-  assert.deepEqual(s.written.map((w) => [w.text, w.firma, w.spor, w.marked]), [
-    ["Vi er lukket", "Control D", "Andet", "EU"],
-    ["Lavere fragt", "Smykke A", "Smykkeæsker med logo", "DK"],
-  ]);
+  assert.deepEqual(s.byMarket.find((g) => g.id === "UK").questions.find.counts, { google: 0, direct: 0, mail_link: 0, contact: 0, dont_know: 1 });
   assert.deepEqual(s.answered.sort(), ["aaaa1111", "bbbb2222", "dddd4444", "eeee5555"]);
 
   assert.equal(survey.summarize({ responses, recipients: RECIPIENTS, includeTest: true }).totals.answers, 7);
@@ -210,14 +192,14 @@ test("summarize: one answer per customer, counted overall, by track and by marke
 
 test("without numbered saves, the save that got furthest wins, then the latest", () => {
   const responses = [
-    { token: null, sid: "visitold001", at: "2026-12-02T09:00:05Z", use: "shop", need: "not_yet", easier: "Alt", step: 6 },
-    { token: null, sid: "visitold001", at: "2026-12-02T09:00:07Z", use: "shop", step: 1 },
-    { token: null, sid: "visitold002", at: "2026-12-02T10:00:00Z", use: "shop", step: 1 },
-    { token: null, sid: "visitold002", at: "2026-12-02T10:01:00Z", use: "brand", step: 1 },
+    { token: null, sid: "visitold001", at: "2026-12-02T09:00:05Z", since: "Alt vel", easier: "Intet", step: 4 },
+    { token: null, sid: "visitold001", at: "2026-12-02T09:00:07Z", since: "Alt", step: 1 },
+    { token: null, sid: "visitold002", at: "2026-12-02T10:00:00Z", since: "Første", step: 1 },
+    { token: null, sid: "visitold002", at: "2026-12-02T10:01:00Z", since: "Andet udkast", step: 1 },
   ];
   const s = survey.summarize({ responses });
-  assert.equal(s.answers.find((a) => a.sid === "visitold001").step, 6);
-  assert.equal(s.answers.find((a) => a.sid === "visitold002").use, "brand");
+  assert.equal(s.answers.find((a) => a.sid === "visitold001").step, 4);
+  assert.equal(s.answers.find((a) => a.sid === "visitold002").since, "Andet udkast");
 });
 
 test("marking a test and the name behind a token follow the lapsed survey's rules", () => {
@@ -255,7 +237,7 @@ test("the route: survey=new-customer-2026 goes to the new module; without it, ev
   const log = [];
   store.writeResponse = async (id, r) => { log.push(["write", id, r]); return { mode: "test" }; };
   store.readRecipients = async (id) => { log.push(["recipients", id]); return { updatedAt: null, recipients: id === survey.SURVEY_ID ? RECIPIENTS : [] }; };
-  store.readResponseFiles = async (id) => { log.push(["responses", id]); return { records: id === survey.SURVEY_ID ? [{ token: "aaaa1111", sid: "visita0001", at: "2026-12-02T09:00:00Z", use: "shop", step: 6 }] : [], unreadable: 0 }; };
+  store.readResponseFiles = async (id) => { log.push(["responses", id]); return { records: id === survey.SURVEY_ID ? [{ token: "aaaa1111", sid: "visita0001", at: "2026-12-02T09:00:00Z", since: "Fint", step: 4 }] : [], unreadable: 0 }; };
   store.readDelivery = async (id) => { log.push(["delivery", id]); return null; };
   store.markResponsesTest = async (id) => { log.push(["mark", id]); return { marked: 0, files: 0 }; };
   store.writeRecipients = async (id, recipients) => { log.push(["writeRecipients", id, recipients]); return { updatedAt: "x", recipients }; };
@@ -267,10 +249,11 @@ test("the route: survey=new-customer-2026 goes to the new module; without it, ev
     const [, id, record] = log.find((l) => l[0] === "write");
     assert.equal(id, "new-customer-2026");
     assert.equal(record.survey, "new-customer-2026");
-    assert.equal(record.need, "ordered_elsewhere");
+    assert.equal(record.since, "Vi har bestilt et andet sted, de var hurtigere");
     assert.equal(record.origin, "store");
     // the new module's rules, not the lapsed one's
-    assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", body: JSON.stringify(ok({ use: "nope" })) })).status, 400);
+    assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", body: JSON.stringify(ok({ find: "nope" })) })).status, 400);
+    assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", body: JSON.stringify(ok({ since: "", easier: "" })) })).status, 400);
 
     // no survey, or the lapsed survey named: exactly the lapsed survey, as every call was before
     log.length = 0;
@@ -283,8 +266,8 @@ test("the route: survey=new-customer-2026 goes to the new module; without it, ev
       ["write", "customer-feedback-2026", "customer-feedback-2026", "Wir haben noch Lager"],
       ["write", "customer-feedback-2026", "customer-feedback-2026", "Wir haben noch Lager"],
     ]);
-    // a new-survey answer sent to the default route is the lapsed survey's to judge (it has no written answer there)
-    assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=submit", body: JSON.stringify(ok({ easier: "" })) })).status, 400);
+    // a new-survey answer sent to the default route is the lapsed survey's to judge: it has no `followup` there
+    assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=submit", body: JSON.stringify(ok()) })).status, 400);
 
     // an unknown survey is refused, never read as another survey
     const unknown = await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=other", body: JSON.stringify(ok()) });
@@ -304,9 +287,9 @@ test("the route: survey=new-customer-2026 goes to the new module; without it, ev
     assert.equal(res.status, 200);
     assert.equal(res.json.survey, "new-customer-2026");
     assert.equal(res.json.totals.fromSendGroup, 1);
+    assert.equal(res.json.written[0].since, "Fint");
     assert.equal(res.json.delivery, null);
     assert.equal(res.json.deliveryUnreadable, false);
-    assert.ok(Array.isArray(res.json.questions) && res.json.byTrack && res.json.byMarket && res.json.written);
     assert.deepEqual(log.map((l) => l.join(":")).sort(), ["recipients:new-customer-2026", "responses:new-customer-2026"], "no delivery read for this survey");
     // ... and the lapsed survey's results still read its own files, delivery included
     log.length = 0;
@@ -350,11 +333,14 @@ test("the block posts to the survey route as the new-customer survey, as a simpl
   assert.match(html, /keepalive: true/);
   // Send saves everything as finished, with a second try before the customer sees an error
   assert.match(html, /save\(SENT\)\.catch\(function \(\) \{ return new Promise\(function \(ok\) \{ setTimeout\(ok, 1500\); \}\)\.then\(function \(\) \{ return save\(SENT\); \}\); \}\)/);
-  assert.match(html, /var SENT = 6;/);
-  assert.equal(survey.SENT_STEP, 6);
-  // progress is saved after each answer, with the step, the visit and the save's number
+  assert.match(html, /var SENT = 4;/);
+  assert.equal(survey.SENT_STEP, 4);
+  // progress is saved after each answer, with the step, the visit and the save's number - and only once there are words
   assert.match(html, /saveSoon\(\);/);
-  assert.match(html, /\{ k: token, sid: sid, seq: seq, store: store, lang: L, use: S\.use, need: S\.need, why_elsewhere: S\.need === "ordered_elsewhere" \? S\.why_elsewhere : \[\], find: S\.find, lasts: S\.lasts, easier: S\.easier, step: step, hp: q\("input\[name=hp\]"\)\.value, ms: Date\.now\(\) - started \}/);
+  assert.match(html, /\{ k: token, sid: sid, seq: seq, store: store, lang: L, since: S\.since, easier: S\.easier, find: S\.find, step: step, hp: q\("input\[name=hp\]"\)\.value, ms: Date\.now\(\) - started \}/);
+  assert.match(html, /if \(!window\.fetch \|\| !wrote\(\)\) return Promise\.reject/);
+  assert.match(html, /var MIN_LETTERS = 3;/);
+  assert.equal(survey.MIN_LETTERS, 3);
   assert.match(html, /name="hp"/, "the honeypot");
   // the token is read from the hash; run the block's own pattern
   const tokenRe = new Function(`return ${html.match(/var m = (\/\(\?:\^\|\[#&\]\)k=[^\n]*?\/i)\.exec\(location\.hash/)[1]};`)();
@@ -366,50 +352,83 @@ test("the block posts to the survey route as the new-customer survey, as a simpl
   new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 });
 
-test("the block's questions are the server's lists, and question 2b only follows 'ordered elsewhere'", () => {
+test("the block's fields and tap are the server's", () => {
   const html = readBlock();
+  const WRITTEN = Function(`return ${html.match(/var WRITTEN = (\[[^\]]*\]);/)[1]}`)();
+  assert.deepEqual(WRITTEN, survey.WRITTEN.map((w) => w.id));
+  for (const w of survey.WRITTEN) assert.match(html, new RegExp(`<textarea id="wpnc-${w.id}" name="${w.id}" maxlength="${w.max}"`));
   const QS = Function(`return ${html.match(/var QS = (\[[\s\S]*?\n  \]);/)[1]}`)();
   assert.deepEqual(QS.map((q) => [q.id, q.key, q.opts]), survey.QUESTIONS.map((q) => [q.id, q.key, q.options.map((o) => o.id)]));
-  assert.deepEqual(QS.filter((q) => q.multi).map((q) => q.id), ["why_elsewhere"]);
-  assert.deepEqual(QS.find((q) => q.id === "why_elsewhere").when, ["need", "ordered_elsewhere"]);
-  assert.match(html, /if \(Q\.id === "need" && S\.need !== "ordered_elsewhere"\) S\.why_elsewhere = \[\];/, "another answer to 2 clears 2b");
-  assert.match(html, /input\.type = Q\.multi \? "checkbox" : "radio";/, "tap-to-choose cards: one for 1-4, several for 2b");
-  assert.match(html, /<textarea name="easier" maxlength="1500"/);
-  assert.equal(survey.WRITTEN.id, "easier");
-  assert.equal(survey.WRITTEN.max, 1500);
+  assert.match(html, /input\.type = "radio";/, "one choice");
+  assert.match(html, /tapping the chosen answer again takes it back/, "the tap is optional, so a choice can be undone");
+  // the first version's lists are gone
+  assert.equal(/why_elsewhere|ordered_elsewhere|"lasts"|wpnc-use/.test(html), false);
 });
 
-test("both languages carry every string, word for word as approved, and every option has its text", () => {
+test("both languages carry every string, word for word as approved", () => {
   const STR = strOf(readBlock());
   assert.deepEqual(Object.keys(STR).sort(), ["da", "en"]);
   assert.deepEqual(Object.keys(STR.en).sort(), Object.keys(STR.da).sort());
   for (const [lang, table] of Object.entries(STR)) {
     for (const [key, value] of Object.entries(table)) assert.ok(typeof value === "string" && value.trim(), `${lang}.${key}`);
-    for (const q of survey.QUESTIONS) {
-      assert.ok(table[q.key], `${lang}.${q.key}`);
-      for (const o of q.options) assert.ok(table[`${q.key}_${o.id}`], `${lang}.${q.key}_${o.id}`);
-    }
-    assert.ok(table.q5 && table.hint);
+    for (const key of ["q1", "hint1", "q2", "hint2", "q3"]) assert.ok(table[key], `${lang}.${key}`);
+    for (const q of survey.QUESTIONS) for (const o of q.options) assert.ok(table[`${q.key}_${o.id}`], `${lang}.${q.key}_${o.id}`);
   }
-  assert.equal(STR.da.h1, "Hjælp os med at gøre det lettere");
-  assert.equal(STR.da.intro, "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang. Det er 5 korte spørgsmål og tager under 2 minutter.");
-  assert.equal(STR.da.q2b, "Hvorfor valgte I et andet sted? (vælg gerne flere)");
-  assert.equal(STR.da.q4_gt12m, "Over et år");
-  assert.equal(STR.da.thanks, "Tak for hjælpen! Dine svar går direkte til os, der arbejder med at gøre det lettere at handle hos Westpack.");
-  assert.equal(STR.da.error, "Svaret kunne ikke gemmes. Prøv igen om lidt.");
-  assert.equal(STR.da.sending, "Sender …");
-  assert.equal(STR.en.h1, "Help us make it easier");
-  assert.equal(STR.en.q2_one_off, "No, it was for a one-off occasion");
-  assert.equal(STR.en.q2b, "Why did you choose somewhere else? (choose as many as apply)");
-  assert.equal(STR.en.button, "Send answers");
-  assert.equal(STR.en.error, "Your answer could not be saved. Please try again in a moment.");
+  assert.deepEqual(STR.da, {
+    h1: "Vi vil gerne høre fra dig",
+    intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. To korte spørgsmål, med dine egne ord.",
+    q1: "Hvordan er det gået med emballagen siden din første ordre?",
+    hint1: "Har I fået brug for mere, bestilt et andet sted eller har I stadig nok? Skriv frit. Én sætning er nok.",
+    q2: "Hvad ville gøre det lettere for dig at bestille hos os igen?",
+    hint2: "Med dine egne ord.",
+    q3: "Og helt kort: Hvordan finder du os, når du skal bestille igen?",
+    q3_google: "Søger på Google",
+    q3_direct: "Går direkte til hjemmesiden",
+    q3_mail_link: "Via et link i en mail",
+    q3_contact: "Kontakter jer",
+    q3_dont_know: "Ved ikke",
+    button: "Send svar",
+    sending: "Sender …",
+    thanks: "Tak for hjælpen! Dine svar går direkte til os, der arbejder med at gøre det lettere at handle hos Westpack.",
+    error: "Svaret kunne ikke gemmes. Prøv igen om lidt.",
+  });
+  assert.deepEqual(STR.en, {
+    h1: "We'd love to hear from you",
+    intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Two short questions, in your own words.",
+    q1: "How has it gone with the packaging since your first order?",
+    hint1: "Have you needed more, ordered somewhere else, or do you still have enough? Write freely. One sentence is enough.",
+    q2: "What would make it easier for you to order from us again?",
+    hint2: "In your own words.",
+    q3: "And quickly: how do you find us when you need to order again?",
+    q3_google: "Search on Google",
+    q3_direct: "Go straight to the website",
+    q3_mail_link: "Through a link in an e-mail",
+    q3_contact: "Contact you",
+    q3_dont_know: "Don't know",
+    button: "Send answers",
+    sending: "Sending …",
+    thanks: "Thank you! Your answers go straight to the people working to make ordering from Westpack easier.",
+    error: "Your answer could not be saved. Please try again in a moment.",
+  });
   // the stores the page is made in, and their language
   const html = readBlock();
   const STORE_LANG = Function(`return ${html.match(/var STORE_LANG = (\{[^}]*\});/)[1]}`)();
   assert.deepEqual(STORE_LANG, { dkk_dk_den: "da", gbp_uk_eng: "en", usd_us_eng: "en", eur_eu_eng: "en" });
   assert.deepEqual(Object.keys(STORE_LANG).sort(), Object.keys(survey.STORE_MARKET).sort());
   // the markup shown before the script runs is the approved Danish
-  for (const key of ["h1", "intro", "q5", "hint", "button", "thanks"]) assert.ok(html.includes(`data-t="${key}"`) && html.includes(`>${STR.da[key]}<`), key);
+  for (const key of ["h1", "intro", "q1", "hint1", "q2", "hint2", "q3", "button", "thanks"]) assert.ok(html.includes(`data-t="${key}"`) && html.includes(`>${STR.da[key]}<`), key);
+});
+
+test("sprog/en.html is survey.html fixed to English, made by sprog.js", () => {
+  const { buildEnglish, PICK } = require(path.join(DIR, "sprog.js"));
+  const html = readBlock();
+  assert.equal(html.split(PICK).length, 2, "survey.html picks the language from the store in exactly one line");
+  const en = fs.readFileSync(path.join(DIR, "sprog", "en.html"), "utf8");
+  assert.equal(en, buildEnglish(html), "sprog/en.html is what sprog.js makes from today's survey.html - run it again");
+  assert.match(en, /\n  var want = "en";\n/);
+  assert.equal(en.includes(PICK), false);
+  new Function(en.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  assert.throws(() => buildEnglish("no language line here"));
 });
 
 test("the page never tells the visitor we know who they are, and gives no example answers", () => {
@@ -418,14 +437,13 @@ test("the page never tells the visitor we know who they are, and gives no exampl
   assert.equal(/\{firma\}|\{name\}|data-hi|firma|greeting/i.test(html), false, "no greeting or thanks by company name");
   const STR = strOf(html);
   for (const [lang, t] of Object.entries(STR)) {
-    assert.equal(/hvilken kunde|which customer|via et link|through a link|dit firma|your company/i.test(Object.values(t).join(" ")), false, `${lang}: nothing about who answered`);
+    assert.equal(/hvilken kunde|which customer|dit firma|your company/i.test(Object.values(t).join(" ")), false, `${lang}: nothing about who answered`);
   }
-  // no example answers: examples get copied instead of the customer's own words
-  assert.equal(/placeholder=/.test(html.replace(/<script>[\s\S]*<\/script>/, "")), false, "the field carries no placeholder");
-  assert.equal(/placeholder/.test(html.match(/<script>([\s\S]*?)<\/script>/)[1]), false, "and the script sets none");
-  for (const [lang, t] of Object.entries(STR)) {
-    assert.equal(/\bfx\b|f\.eks|eksempel|e\.g\.|for example|for instance|such as/i.test(t.hint + t.q5), false, `${lang}: no example in the hint`);
-  }
+  // no example answers in the fields: examples get copied instead of the customer's own words. The hint stands above
+  // each field as guidance.
+  assert.equal(/placeholder/.test(html), false, "no field carries a placeholder, and the script sets none");
+  assert.match(html, /<p class="wpnc-hint" id="wpnc-hint1" data-t="hint1">[^<]*<\/p>\r?\n<textarea id="wpnc-since"[^>]*aria-describedby="wpnc-hint1"/);
+  assert.match(html, /<p class="wpnc-hint" id="wpnc-hint2" data-t="hint2">[^<]*<\/p>\r?\n<textarea id="wpnc-easier"[^>]*aria-describedby="wpnc-hint2"/);
 });
 
 test("the block can be pasted into a Magento page: store look, anchored CSS, title hidden, popup kept off", () => {
@@ -436,11 +454,11 @@ test("the block can be pasted into a Magento page: store look, anchored CSS, tit
   assert.match(html, /--red:#d10a11/);
   assert.match(html, /font-family:inherit/, "the store's own Inter");
   assert.equal(/@import|fonts\.googleapis/.test(html), false, "no fonts of its own");
-  assert.match(html, /#wpnc \.wpnc-card\{background:#fff/);
+  assert.match(html, /#wpnc \.wpnc-card\{[^}]*background:#fff/);
   // the theme paints h1/h2 as a red gradient clipped to text: the heading sets its own, nothing else is a heading
   const css = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   assert.match(css, /#wpnc \.wpnc-h\{[^}]*background-clip:text[^}]*-webkit-text-fill-color:transparent/);
-  assert.match(css, /#wpnc \.wpnc-legend\{[^}]*-webkit-text-fill-color:currentColor;background:none/);
+  assert.match(css, /#wpnc \.wpnc-label,#wpnc \.wpnc-legend\{[^}]*-webkit-text-fill-color:currentColor;background:none/);
   assert.equal((html.match(/<h1\b/g) || []).length, 1);
   assert.equal(/<h[2-6]\b/.test(html), false);
   assert.match(html, /h1\.page-title\{display:none!important\}/);
@@ -468,15 +486,17 @@ test("the Signup Lab stays off the new page too", () => {
   assert.equal(R.isExcludedPath("/dkk_dk_den/new-customer-gift-boxes.html"), false);
 });
 
-test("biblen's survey view switches between the two surveys, and marks a test in the one on screen", () => {
+test("biblen's survey view: the written answers first, the tap's bars after, a test marked in the survey on screen", () => {
   const view = fs.readFileSync(path.join(ROOT, "src", "customer-survey.js"), "utf8");
   assert.match(view, /\["lapsed", "Stopped customers"\], \["new", "New customers"\]/);
   assert.match(view, /const NEW_SURVEY = "new-customer-2026";/);
   assert.match(view, /request\("results", `&survey=\$\{NEW_SURVEY\}/);
   assert.match(view, /action=mark_test\$\{onNew \? `&survey=\$\{NEW_SURVEY\}` : ""\}/);
+  const body = view.slice(view.indexOf("function renderNewCustomers()"), view.indexOf("function exportNewCsv()"));
+  assert.ok(body.indexOf("${ncAnswers()}") > 0 && body.indexOf("${ncAnswers()}") < body.indexOf("ncOverall(d)"), "the written answers come before the bars");
+  assert.match(view, /<td class="survey-words">\$\{escapeHtml\(w\.since\)\}<\/td>/);
+  assert.match(view, /<td class="survey-words">\$\{escapeHtml\(w\.easier\)\}<\/td>/);
   assert.match(view, /\["all", "Overall"\], \["track", "By track"\], \["market", "By market"\]/);
-  assert.match(view, /survey-bar/);
-  assert.match(view, /In their words/);
   // nothing in the view writes but the test marking: the only POST is mark_test
   assert.deepEqual(view.match(/method: "POST"/g), ['method: "POST"']);
   assert.equal(/action=(recipients|delete_test|import_mail|import_delivery)/.test(view), false);

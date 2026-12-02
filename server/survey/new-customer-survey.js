@@ -1,65 +1,45 @@
 /**
- * New-customer survey ("help us make it easier") - the pure domain, no I/O. The second survey beside the lapsed-customer
- * one (customer-survey.js), on the same route (api/survey.js with `survey=new-customer-2026`) and the same store
- * (survey-store.js, files under surveys/new-customer-2026/).
+ * New-customer survey ("we'd love to hear from you") - the pure domain, no I/O. The second survey beside the
+ * lapsed-customer one (customer-survey.js), on the same route (api/survey.js with `survey=new-customer-2026`) and the
+ * same store (survey-store.js, files under surveys/new-customer-2026/).
  *
- * It asks customers whose first webshop order has not been followed by a second one why: what they use the packaging
- * for, whether they have needed more since (and if they bought it elsewhere, why), how they find Westpack again, how
- * long an order lasts them, and - in their own words - what would make the next order easier. The page is a Magento
- * CMS page holding templates/new-customer-survey/survey.html, URL key `new-customer-survey-2026`, one page per store
- * in DK, UK, US and EU, reached through a personal link `…/new-customer-survey-2026#k=<token>`.
+ * It asks customers whose first webshop order has not been followed by a second one two things in their own words -
+ * how it has gone with the packaging since that first order, and what would make ordering again easier - and, with
+ * one optional tap at the end, how they find Westpack when they order again. Written answers because the owner wants
+ * them ("det giver så ærlige og komplette svar"); the first version's four tap-lists were dropped on 2026-12-02,
+ * before any real answer had come in.
  *
- * Questions 1-4 are closed lists, so a value the page cannot have sent is refused rather than stored. The page saves
- * after each answer (`step` = the furthest question answered, SENT_STEP once the Send button went through), so one
- * visit is many saves and counts once. The page never tells a visitor that we know who they are; a token says which
- * customer answered and nothing else, and the recipient list that resolves it - with no e-mail addresses - lives only
- * in this app's own store.
+ * The page is a Magento CMS page holding templates/new-customer-survey/survey.html, URL key
+ * `new-customer-survey-2026`, one page per store in DK, UK, US and EU, reached through a personal link
+ * `…/new-customer-survey-2026#k=<token>`. It saves after each answer (`step` = the furthest question answered,
+ * SENT_STEP once the Send button went through), so one visit is many saves and counts once. The page never tells a
+ * visitor that we know who they are; a token says which customer answered and nothing else, and the recipient list
+ * that resolves it - with no e-mail addresses - lives only in this app's own store.
  */
 const { sanitizeMarkTest, isMarkedBy, greetingName } = require("./customer-survey");
 
 const SURVEY_ID = "new-customer-2026";
 
-// The order is the order on the page. Labels are for the app; the page carries its own wording per language. `key` is
-// the question's number on the page (and the prefix of its strings in the block's STR).
+// The two written questions, in page order. Labels are for the app; the page carries its own wording per language.
+const WRITTEN = [
+  { id: "since", key: "q1", label: "How it has gone with the packaging since the first order", max: 1500 },
+  { id: "easier", key: "q2", label: "What would make it easier to order again", max: 1500 },
+];
+// The one tap, at the end and optional.
 const QUESTIONS = [
-  { id: "use", key: "q1", label: "What they use the packaging for", options: [
-    { id: "shop", label: "Own jewellery shop or goldsmith" },
-    { id: "brand", label: "Own jewellery brand or design" },
-    { id: "webshop", label: "Webshop" },
-    { id: "other_trade", label: "Another shop or trade" },
-    { id: "private", label: "Private use" }] },
-  { id: "need", key: "q2", label: "Needed more packaging since the first order", options: [
-    { id: "ordered_elsewhere", label: "Needed more, and ordered elsewhere" },
-    { id: "not_yet", label: "Needed more, has not ordered yet" },
-    { id: "still_stock", label: "Still has enough" },
-    { id: "one_off", label: "It was for a single occasion" },
-    { id: "closed", label: "Stopped the business" }] },
-  // only asked of those who ordered elsewhere, and several may be picked
-  { id: "why_elsewhere", key: "q2b", label: "Why they chose somewhere else", multi: true, when: { need: "ordered_elsewhere" }, options: [
-    { id: "price", label: "Price" },
-    { id: "google", label: "Found them first on Google" },
-    { id: "speed", label: "Faster delivery" },
-    { id: "range", label: "A different range" },
-    { id: "other", label: "Other" }] },
   { id: "find", key: "q3", label: "How they find us to order again", options: [
     { id: "google", label: "Search on Google" },
     { id: "direct", label: "Go straight to the website" },
-    { id: "mail_link", label: "Use a link in an e-mail" },
+    { id: "mail_link", label: "Through a link in an e-mail" },
     { id: "contact", label: "Contact us" },
     { id: "dont_know", label: "Don't know" }] },
-  { id: "lasts", key: "q4", label: "How long an order usually lasts", options: [
-    { id: "lt1m", label: "Under 1 month" },
-    { id: "1_3m", label: "1-3 months" },
-    { id: "3_6m", label: "3-6 months" },
-    { id: "6_12m", label: "6-12 months" },
-    { id: "gt12m", label: "Over a year" }] },
 ];
-// Question 5 is the written one.
-const WRITTEN = { id: "easier", key: "q5", label: "What would make it easier to order again", max: 1500 };
 const OPTION_IDS = new Map(QUESTIONS.map((q) => [q.id, new Set(q.options.map((o) => o.id))]));
 
-// The page's own steps: 1-5 is the furthest question answered, SENT_STEP that the Send button went through.
-const SENT_STEP = 6;
+// The page's own steps: 1-3 is the furthest question answered, SENT_STEP that the Send button went through.
+const SENT_STEP = 4;
+// A written answer needs this many letters (spaces not counted), as the lapsed survey's server requires.
+const MIN_LETTERS = 3;
 
 // The tracks the recipient list is built in: what the first order was. A track that is not one of these is left blank.
 const TRACKS = [
@@ -88,7 +68,7 @@ const DEBITOR_SOURCES = new Set(["ordre", "navn"]);
 const LINK = /^https:\/\/www\.westpack\.com\/([a-z]{3}_[a-z]{2}_[a-z]{3})\/new-customer-survey-2026#k=([a-z0-9]{6,16})$/;
 // No e-mail address ever enters the app: a list field that holds one is left blank rather than stored.
 const LOOKS_LIKE_EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]{2,}/;
-// The first answer is saved on the first tap, so this only has to catch a script, not a fast reader.
+// The first answer is saved when the first field is left, so this only has to catch a script, not a fast writer.
 const MIN_FILL_MS = 1200;
 
 // Kept as the customer wrote it, emoji included; control characters and half a surrogate pair go (as customer-survey.js).
@@ -101,14 +81,12 @@ function text(value, max) {
     .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
 }
 const letters = (s) => String(s || "").replace(/\s/g, "").length;
+const hasWords = (s) => letters(s) >= MIN_LETTERS;
 
 /**
  * Returns { record } for an answer worth storing, { drop: reason } for one to swallow silently (a bot: the client still
- * gets a success, so it learns nothing), or { error } for a malformed request. An id outside a question's list is an
- * error, never dropped quietly: only a broken or forged client can send one.
- *
- * Question 2b belongs to "ordered elsewhere": with any other answer to question 2 its picks are not kept (the page
- * clears them when the answer changes; a save sent before that is answered with what still holds).
+ * gets a success, so it learns nothing), or { error } for a malformed request. An answer needs words in at least one
+ * of the two written fields; the tap is optional, and an id outside its list is an error, never dropped quietly.
  */
 function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Expected an object." };
@@ -116,30 +94,15 @@ function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
   const fillMs = Number(input.ms);
   if (Number.isFinite(fillMs) && fillMs >= 0 && fillMs < MIN_FILL_MS) return { drop: "too_fast" };
 
-  const answers = {};
+  const picks = {};
   for (const q of QUESTIONS) {
     const raw = input[q.id];
-    if (q.multi) {
-      if (raw == null || raw === "") { answers[q.id] = []; continue; }
-      const list = Array.isArray(raw) ? raw : [raw];
-      if (list.length > q.options.length * 2) return { error: `Too many answers to ${q.id}.` };
-      for (const v of list) if (typeof v !== "string" || !OPTION_IDS.get(q.id).has(v)) return { error: `Unknown answer to ${q.id}.` };
-      // each once, in the page's order
-      answers[q.id] = q.options.map((o) => o.id).filter((id) => list.includes(id));
-      continue;
-    }
-    if (raw == null || raw === "") { answers[q.id] = ""; continue; }
+    if (raw == null || raw === "") { picks[q.id] = ""; continue; }
     if (typeof raw !== "string" || !OPTION_IDS.get(q.id).has(raw)) return { error: `Unknown answer to ${q.id}.` };
-    answers[q.id] = raw;
+    picks[q.id] = raw;
   }
-  for (const q of QUESTIONS) {
-    if (!q.when) continue;
-    const [dep, value] = Object.entries(q.when)[0];
-    if (answers[dep] !== value) answers[q.id] = q.multi ? [] : "";
-  }
-  const easier = text(input[WRITTEN.id], WRITTEN.max);
-  const answered = QUESTIONS.some((q) => (q.multi ? answers[q.id].length : answers[q.id])) || letters(easier) > 0;
-  if (!answered) return { error: "Expected at least one answer." };
+  const written = Object.fromEntries(WRITTEN.map((w) => [w.id, text(input[w.id], w.max)]));
+  if (!WRITTEN.some((w) => hasWords(written[w.id]))) return { error: "Expected an answer in the visitor's own words." };
 
   const rawToken = String(input.k || "").toLowerCase().trim();
   const test = rawToken === "test";
@@ -158,9 +121,9 @@ function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
     test,
     store: STORE.test(String(input.store || "")) ? String(input.store) : "",
     lang: LANG.test(String(input.lang || "")) ? String(input.lang) : "",
-    ...answers,
-    [WRITTEN.id]: easier,
-    // how far the person got: SENT_STEP = pressed Send; 1-5 = the furthest question answered before leaving
+    ...written,
+    ...picks,
+    // how far the person got: SENT_STEP = pressed Send; 1-3 = the furthest question answered before leaving
     step: Number.isInteger(step) && step >= 1 && step <= SENT_STEP ? step : SENT_STEP,
   };
   return { record };
@@ -234,18 +197,16 @@ function emptyCounts() {
 }
 function tally(target, r) {
   for (const q of QUESTIONS) {
-    const picked = q.multi ? (Array.isArray(r[q.id]) ? r[q.id] : []) : r[q.id] ? [r[q.id]] : [];
-    const known = picked.filter((id) => OPTION_IDS.get(q.id).has(id));
-    if (!known.length) continue;
+    if (!OPTION_IDS.get(q.id).has(r[q.id])) continue;
     target[q.id].answered++;
-    for (const id of known) target[q.id].counts[id]++;
+    target[q.id].counts[r[q.id]]++;
   }
 }
 
 /**
- * One answer per customer - the latest visit per token, else per visit - and the count per option for every question,
- * overall, by track (what the first order was) and by market, plus the written answers to question 5 with the
- * customer they came from. Test answers are left out unless asked for.
+ * One answer per customer - the latest visit per token, else per visit. Gives the written answers (both fields, with
+ * the customer they came from) and the count per option for the tap, overall, by track (what the first order was) and
+ * by market, plus how many of the customers sent the survey have answered. Test answers are left out unless asked for.
  *
  * Called as summarize({ responses, recipients, includeTest }) like customer-survey.js; summarize(records, recipients)
  * works too.
@@ -277,7 +238,8 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     }
     const recipient = r.token ? byToken.get(r.token) || null : null;
     latest.push(Object.assign({}, r, {
-      why_elsewhere: Array.isArray(r.why_elsewhere) ? r.why_elsewhere : [],
+      since: String(r.since || ""),
+      easier: String(r.easier || ""),
       recipient,
       track: recipient?.spor || "",
       market: (recipient && marketOf(recipient)) || STORE_MARKET[r.store] || "",
@@ -319,33 +281,38 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     const g = map.get(id) || { answers: 0, questions: emptyCounts() };
     return { id, label, sent: sent.get(id) || 0, answeredFromSent: answeredFromSend(pick, id), answers: g.answers, questions: g.questions };
   };
+  const wrote = (r) => WRITTEN.some((w) => hasWords(r[w.id]));
 
   return {
     survey: SURVEY_ID,
+    writtenQuestions: WRITTEN.map((w) => ({ id: w.id, key: w.key, label: w.label, answered: latest.filter((r) => hasWords(r[w.id])).length })),
     questions: QUESTIONS.map((q) => ({
       id: q.id,
       key: q.key,
       label: q.label,
-      multi: Boolean(q.multi),
-      when: q.when || null,
+      optional: true,
       answered: overall[q.id].answered,
       options: q.options.map((o) => ({ id: o.id, label: o.label, count: overall[q.id].counts[o.id] })),
     })),
     byTrack: trackIds.map((id) => groupRow(tracks, sentByTrack, (r) => r.track, id, id || "No track (no personal link)")),
     byMarket: marketIds.map((id) => groupRow(markets, sentByMarket, (r) => r.market, id, id || "Unknown market")),
-    written: latest
-      .filter((r) => letters(r[WRITTEN.id]) > 0)
-      .map((r) => ({
-        at: r.at,
-        sid: r.sid,
-        token: r.token,
-        test: Boolean(r.test),
-        text: r[WRITTEN.id],
-        firma: r.recipient?.firma || "",
-        spor: r.track,
-        marked: r.market,
-        recipient: r.recipient,
-      })),
+    // the customers' own words, newest first: both fields, with the customer they came from
+    written: latest.filter(wrote).map((r) => ({
+      at: r.at,
+      sid: r.sid,
+      token: r.token,
+      test: Boolean(r.test),
+      since: r.since,
+      easier: r.easier,
+      find: r.find || "",
+      step: stepOf(r),
+      store: r.store || "",
+      lang: r.lang || "",
+      firma: r.recipient?.firma || "",
+      spor: r.track,
+      marked: r.market,
+      recipient: r.recipient,
+    })),
     answers: latest,
     totals: {
       recipients: recipients.length,
@@ -359,14 +326,14 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       anonymous: latest.filter((r) => !r.token).length,
       unknownToken: latest.filter((r) => r.token && !r.recipient).length,
       finished: latest.filter((r) => stepOf(r) >= SENT_STEP).length,
-      written: latest.filter((r) => letters(r[WRITTEN.id]) > 0).length,
+      written: latest.filter(wrote).length,
     },
     answered: [...answeredTokens],
   };
 }
 
 module.exports = {
-  SURVEY_ID, QUESTIONS, WRITTEN, SENT_STEP, TRACKS, STORE_MARKET, MIN_FILL_MS,
+  SURVEY_ID, WRITTEN, QUESTIONS, SENT_STEP, MIN_LETTERS, TRACKS, STORE_MARKET, MIN_FILL_MS,
   sanitizeSubmission, sanitizeRecipients, summarize,
   // the same rules as the lapsed survey: marking a test answer, and the name a token belongs to (`who`)
   sanitizeMarkTest, isMarkedBy, greetingName,
