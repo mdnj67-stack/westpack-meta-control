@@ -1,5 +1,9 @@
 /**
- * Customer feedback survey (server/survey/customer-survey.js).
+ * Customer surveys. `?survey=` picks the domain module; every action below then works on that survey's own files:
+ *   (none) or customer-feedback-2026   the lapsed-customer survey (server/survey/customer-survey.js)
+ *   new-customer-2026                  new customers without a second order (server/survey/new-customer-survey.js);
+ *                                      the mail imports (import_mail, import_delivery) are the lapsed survey's only
+ *   anything else                      400, never a fallback to another survey's answers
  *
  * Public, called from the survey page on the stores:
  *   POST ?action=submit            one answer (text/plain JSON, so the browser sends no preflight)
@@ -24,8 +28,13 @@
 const { getConfig } = require("../server/lib/config");
 const { requireAuth } = require("../server/lib/auth");
 const { sendJson } = require("../server/lib/http");
-const survey = require("../server/survey/customer-survey");
+const lapsedSurvey = require("../server/survey/customer-survey");
+const newCustomerSurvey = require("../server/survey/new-customer-survey");
 const store = require("../server/survey/survey-store");
+
+// A request without `survey=` is the lapsed-customer survey, as every call was before the second survey existed.
+const SURVEYS = { [lapsedSurvey.SURVEY_ID]: lapsedSurvey, [newCustomerSurvey.SURVEY_ID]: newCustomerSurvey };
+const DEFAULT_SURVEY = lapsedSurvey.SURVEY_ID;
 
 const STORE_ORIGIN = /^https:\/\/www\.westpack\.com$|^https:\/\/westpack-staging\.wexohosting\.com$/;
 const APP_ORIGIN = /^https:\/\/project-4fcxa\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -66,6 +75,9 @@ module.exports = async function handler(req, res) {
   const q = new URL(req.url, "http://x").searchParams;
   const action = q.get("action") || "";
   res.setHeader("Cache-Control", "no-store");
+  const surveyId = q.get("survey") || DEFAULT_SURVEY;
+  const survey = Object.prototype.hasOwnProperty.call(SURVEYS, surveyId) ? SURVEYS[surveyId] : null;
+  if (!survey) return sendJson(res, 400, { error: "Unknown survey." });
 
   if (action === "submit") {
     if (req.method !== "POST") return sendJson(res, 405, { error: "POST only." });
@@ -96,14 +108,16 @@ module.exports = async function handler(req, res) {
   if (action === "results") {
     if (req.method !== "GET") return sendJson(res, 405, { error: "GET only." });
     try {
-      // what came back from the mail is a side panel: if it cannot be read, the answers still show, and the page says so
+      // what came back from the mail is a side panel: if it cannot be read, the answers still show, and the page says so.
+      // Only the lapsed survey has one (the new-customer survey takes no mail import).
+      const withDelivery = typeof survey.summarizeDelivery === "function";
       const [doc, files, deliveryDoc] = await Promise.all([
         store.readRecipients(survey.SURVEY_ID),
         store.readResponseFiles(survey.SURVEY_ID),
-        store.readDelivery(survey.SURVEY_ID).catch(() => ({ unreadable: true })),
+        withDelivery ? store.readDelivery(survey.SURVEY_ID).catch(() => ({ unreadable: true })) : null,
       ]);
       const summary = survey.summarize({ responses: files.records, recipients: doc.recipients, includeTest: q.get("test") === "1" });
-      const delivery = deliveryDoc && deliveryDoc.unreadable ? null : survey.summarizeDelivery(deliveryDoc, { recipients: doc.recipients, answered: summary.answered });
+      const delivery = !withDelivery || (deliveryDoc && deliveryDoc.unreadable) ? null : survey.summarizeDelivery(deliveryDoc, { recipients: doc.recipients, answered: summary.answered });
       return sendJson(res, 200, Object.assign(summary, { unreadable: files.unreadable, recipients: doc.recipients, recipientsUpdatedAt: doc.updatedAt, delivery, deliveryUnreadable: Boolean(deliveryDoc && deliveryDoc.unreadable), store: { mode: store.storeMode() } }));
     } catch (e) { return sendJson(res, 502, { error: e.message }); }
   }
@@ -134,6 +148,7 @@ module.exports = async function handler(req, res) {
 
   if (action === "import_mail") {
     if (req.method !== "POST") return sendJson(res, 405, { error: "POST only." });
+    if (typeof survey.sanitizeMailAnswers !== "function") return sendJson(res, 400, { error: "This survey takes no mail import." });
     let input;
     try { input = await readJson(req, MAX_RECIPIENT_BYTES); } catch { return sendJson(res, 400, { error: "Expected JSON under 2 MB." }); }
     try {
@@ -147,6 +162,7 @@ module.exports = async function handler(req, res) {
 
   if (action === "import_delivery") {
     if (req.method !== "POST") return sendJson(res, 405, { error: "POST only." });
+    if (typeof survey.sanitizeDelivery !== "function") return sendJson(res, 400, { error: "This survey takes no mail import." });
     let input;
     try { input = await readJson(req, MAX_RECIPIENT_BYTES); } catch { return sendJson(res, 400, { error: "Expected JSON under 2 MB." }); }
     try {

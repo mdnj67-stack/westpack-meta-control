@@ -1,15 +1,26 @@
-// Klaviyo email → Customer survey: the answers to "why have we not seen you for a year", from the survey page on the
-// stores (templates/customer-feedback-survey/survey.html), and the personal link each lapsed customer is sent.
+// Klaviyo email → Customer survey: two surveys, chosen at the top of the view.
+// - Stopped customers: the answers to "why have we not seen you for a year", from the survey page on the stores
+//   (templates/customer-feedback-survey/survey.html), and the personal link each lapsed customer is sent.
+// - New customers: customers with a first order and no second one (templates/new-customer-survey/survey.html, the
+//   API's survey=new-customer-2026) - the count per answer to questions 1-4, overall, by track and by market, and what
+//   they wrote to question 5.
 //
-// Read-only apart from copying links and "Mark as test": the recipient list is uploaded by the script that builds it,
-// and answers arrive from the store (api/survey.js). A test typed on the live post without #k=test is stored as a real
-// answer; "Mark as test" moves it under "Show test answers" (in place, nothing deleted). Nothing here writes to
-// Klaviyo, Magento or Navision.
+// Read-only apart from copying links and "Mark as test": the recipient lists are uploaded by the scripts that build
+// them, and answers arrive from the store (api/survey.js). A test typed on a live page without #k=test is stored as a
+// real answer; "Mark as test" moves it under "Show test answers" (in place, nothing deleted), in the survey on screen.
+// Nothing here writes to Klaviyo, Magento or Navision.
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" });
 const KR = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
 
 const state = { data: null, error: "", loading: false, showTest: false, filter: "", tab: "answers", copied: "" };
+
+// Which survey is on screen ("lapsed" or "new"), remembered in this browser only.
+const NEW_SURVEY = "new-customer-2026";
+const CHOICE_KEY = "wp-customer-survey-view";
+const view = { survey: (() => { try { return window.localStorage.getItem(CHOICE_KEY) === "new" ? "new" : "lapsed"; } catch { return "lapsed"; } })() };
+// The new-customer survey's own state, so switching back and forth keeps each one's filter and figures.
+const fresh = { data: null, error: "", loading: false, showTest: false, filter: "", split: "all", onlyWords: true };
 
 function byId(id) {
   return document.getElementById(id);
@@ -42,14 +53,17 @@ async function request(action, params = "") {
 
 async function markTest(sid, at) {
   if (!window.confirm("Mark this answer as a test? It stops counting and moves under \"Show test answers\". Nothing is deleted.")) return;
+  // marked in the survey on screen: each survey keeps its answers in its own files
+  const onNew = view.survey === "new";
   try {
-    const response = await fetch("/api/survey?action=mark_test", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ answers: [sid ? { sid } : { at }] }) });
+    const response = await fetch(`/api/survey?action=mark_test${onNew ? `&survey=${NEW_SURVEY}` : ""}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ answers: [sid ? { sid } : { at }] }) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.error || `Request failed (${response.status}).`);
   } catch (error) {
     window.alert(`The answer could not be marked: ${error.message}`);
   }
-  load();
+  if (onNew) loadNew();
+  else load();
 }
 
 // "eur_eu_ger" -> "EU store (ger)"; an answer without a personal link only knows which store it came from.
@@ -229,16 +243,35 @@ function renderRecipients() {
   </table></div>`;
 }
 
+// The page header says which survey is on screen; the lapsed survey's line is the one index.html carries.
+const NEW_SUBTITLE = "New customers who have not ordered a second time: what they use the packaging for, whether they needed more, how they find us again, and what would make the next order easier.";
+function syncHeader() {
+  const sub = document.querySelector("#klaviyo-customer-survey-panel .topbar-sub");
+  if (!sub) return;
+  if (sub.dataset.lapsed === undefined) sub.dataset.lapsed = sub.textContent;
+  sub.textContent = view.survey === "new" ? NEW_SUBTITLE : sub.dataset.lapsed;
+}
+
+function surveySwitch() {
+  const items = [["lapsed", "Stopped customers"], ["new", "New customers"]];
+  return `<div class="survey-switch"><div class="wp-segment" role="tablist" aria-label="Which survey">
+    ${items.map(([id, label]) => `<button class="wp-segment-item${view.survey === id ? " active" : ""}" type="button" role="tab" aria-selected="${view.survey === id}" data-survey-switch="${id}">${label}</button>`).join("")}
+  </div></div>`;
+}
+
 function render() {
   const node = byId("klaviyo-customer-survey");
   if (!node) return;
+  syncHeader();
+  node.innerHTML = surveySwitch() + (view.survey === "new" ? renderNewCustomers() : renderLapsed());
+}
+
+function renderLapsed() {
   if (state.error) {
-    node.innerHTML = `<div class="wp-state is-error"><p class="wp-state-title">The survey could not be loaded</p><p class="wp-state-body">${escapeHtml(state.error)}</p><button class="wp-button is-sm" type="button" data-survey-reload>Try again</button></div>`;
-    return;
+    return `<div class="wp-state is-error"><p class="wp-state-title">The survey could not be loaded</p><p class="wp-state-body">${escapeHtml(state.error)}</p><button class="wp-button is-sm" type="button" data-survey-reload>Try again</button></div>`;
   }
   if (state.loading || !state.data) {
-    node.innerHTML = '<div class="wp-loading"><span class="wp-spinner"></span> Reading the answers</div>';
-    return;
+    return '<div class="wp-loading"><span class="wp-spinner"></span> Reading the answers</div>';
   }
   const t = state.data.totals;
   const rate = t.recipients ? Math.round((t.fromRecipients / t.recipients) * 1000) / 10 : 0;
@@ -246,7 +279,7 @@ function render() {
   const tabs = [["answers", "Answers"], ["returned", `Mail that came back${returnedCount ? ` (${returnedCount})` : ""}`], ["recipients", "Customers and links"]];
   const exportLabel = { answers: "answers", returned: "what came back", recipients: "links" };
   const max = Math.max(1, ...state.data.reasons.map((r) => r.count));
-  node.innerHTML = `
+  return `
     ${t.recipients ? "" : '<div class="wp-alert is-warning"><div><strong>No recipient list yet.</strong> Answers are still saved, but no personal links have been made.</div></div>'}
     ${state.data.unreadable ? `<div class="wp-alert is-warning"><div><strong>${state.data.unreadable} saved ${state.data.unreadable === 1 ? "answer" : "answers"} could not be read just now</strong> and ${state.data.unreadable === 1 ? "is" : "are"} not in the figures below. Nothing is lost - press Read again.</div></div>` : ""}
     <p class="survey-summary"><strong>${t.answers}</strong> ${t.answers === 1 ? "answer" : "answers"}${t.fromMail ? ` (${t.fromMail} by reply to the mail)` : ""} · ${state.data.delivery
@@ -268,6 +301,154 @@ function render() {
     </div>
     ${state.tab === "answers" ? renderAnswers() : state.tab === "returned" ? renderReturned() : renderRecipients()}
     <p class="survey-muted">The page: <code>…/customer-survey-2026</code> in every store. A personal link adds <code>#k=</code> and a code after the address. Each customer counts once, on their latest answer.</p>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// New customers (survey=new-customer-2026): customers with a first webshop order and no second one. Questions 1-4 are
+// counted per answer as bars - overall, or side by side per track (what the first order was) and per market - and
+// question 5 is read in the customers' own words. The server does all the counting (server/survey/new-customer-survey.js).
+
+const SPLITS = [["all", "Overall"], ["track", "By track"], ["market", "By market"]];
+const share = (n, d) => (d ? Math.round((n / d) * 100) : 0);
+const questionNo = (q) => String(q.key || "").replace(/^q/, "Q");
+
+function ncTitle(q, withCount) {
+  const notes = [];
+  if (withCount) notes.push(`${q.answered} answered`);
+  if (q.when) notes.push("asked of those who ordered elsewhere");
+  if (q.multi) notes.push("several allowed");
+  return `${escapeHtml(questionNo(q))} · ${escapeHtml(q.label)}${notes.length ? `<br><span class="survey-muted">${escapeHtml(notes.join(" · "))}</span>` : ""}`;
+}
+
+function ncOverall(d) {
+  return `<div class="survey-questions">${d.questions.map((q) => `<div class="wp-table-wrap"><table class="wp-table survey-table survey-reasons">
+    <thead><tr><th>${ncTitle(q, true)}</th><th class="is-numeric">Answers</th><th class="is-numeric">Share</th><th aria-hidden="true"></th></tr></thead>
+    <tbody>${q.options.map((o) => `<tr><td>${escapeHtml(o.label)}</td><td class="is-numeric">${o.count}</td><td class="is-numeric">${pct(o.count, q.answered)}</td><td class="survey-bar-cell"><span class="survey-bar" style="width:${share(o.count, q.answered)}%"></span></td></tr>`).join("")}</tbody>
+  </table></div>`).join("")}</div>`;
+}
+
+// One table per question, a column per track or market: the count, its share of that column's answers, and a bar.
+function ncSplit(d, split) {
+  const groups = split === "track" ? d.byTrack : d.byMarket;
+  if (!groups.length) return '<p class="survey-muted">No answers yet.</p>';
+  const head = groups.map((g) => `<th class="is-numeric">${escapeHtml(g.label)}<br><span class="survey-muted">${g.answers} ${g.answers === 1 ? "answer" : "answers"}${g.sent ? ` · ${g.answeredFromSent} of ${KR.format(g.sent)} sent` : ""}</span></th>`).join("");
+  return d.questions.map((q) => `<div class="wp-table-wrap survey-split"><table class="wp-table survey-table survey-matrix">
+    <thead><tr><th>${ncTitle(q, false)}</th>${head}</tr></thead>
+    <tbody>${q.options.map((o) => `<tr><td>${escapeHtml(o.label)}</td>${groups.map((g) => {
+      const gq = g.questions[q.id] || { answered: 0, counts: {} };
+      const n = gq.counts[o.id] || 0;
+      return `<td class="is-numeric">${n}${gq.answered ? ` <span class="survey-muted">${pct(n, gq.answered)}</span>` : ""}<span class="survey-bar" style="width:${share(n, gq.answered)}%"></span></td>`;
+    }).join("")}</tr>`).join("")}</tbody>
+  </table></div>`).join("");
+}
+
+function ncOptionLabel(qid, id) {
+  return fresh.data?.questions?.find((q) => q.id === qid)?.options.find((o) => o.id === id)?.label || id;
+}
+function ncPicked(a) {
+  return (fresh.data?.questions || []).map((q) => {
+    const ids = q.multi ? (a[q.id] || []) : a[q.id] ? [a[q.id]] : [];
+    return ids.length ? `${questionNo(q)}: ${ids.map((id) => ncOptionLabel(q.id, id)).join(", ")}` : "";
+  }).filter(Boolean);
+}
+function ncWho(a) {
+  return a.recipient ? a.recipient.firma || "(no company name)" : a.token ? "Unknown link" : "Without a personal link";
+}
+function ncFirstOrder(r) {
+  const t = Date.parse(r?.foersteKoeb || "");
+  if (!Number.isFinite(t)) return "";
+  return `<br><span class="survey-muted">First order ${escapeHtml(ORDER_DATE.format(t))}${r.foersteKoebKr != null ? ` · ${KR.format(r.foersteKoebKr)} kr.` : ""}</span>`;
+}
+function ncRows() {
+  const f = fresh.filter.trim().toLowerCase();
+  return (fresh.data?.answers || []).filter((a) => {
+    if (fresh.onlyWords && !String(a.easier || "").trim()) return false;
+    if (!f) return true;
+    const r = a.recipient || {};
+    return [ncWho(a), r.kontakt, r.debitor, a.track, a.market, a.easier, ...ncPicked(a)].filter(Boolean).join(" ").toLowerCase().includes(f);
+  });
+}
+
+function ncAnswers() {
+  const rows = ncRows();
+  const empty = fresh.data?.answers?.length ? "No answers match." : "No answers yet.";
+  return `<div class="wp-table-wrap"><table class="wp-table survey-table">
+    <thead><tr><th>Answered</th><th>Customer</th><th>Track</th><th>Market</th><th>Picked</th><th>In their words</th></tr></thead>
+    <tbody>${rows.map((a) => `<tr>
+      <td>${escapeHtml(when(a.at))}${(a.step || 6) < 6 ? '<br><span class="survey-muted">Did not press Send</span>' : ""}${a.test ? ' <span class="wp-badge">Test</span>' : `<br><button class="wp-button is-sm" type="button" data-survey-mark-test data-sid="${escapeHtml(a.sid || "")}" data-at="${escapeHtml(a.at || "")}">Mark as test</button>`}</td>
+      <td>${escapeHtml(ncWho(a))}${debitorLine(a.recipient)}${ncFirstOrder(a.recipient)}</td>
+      <td>${escapeHtml(a.track)}</td>
+      <td>${escapeHtml(a.market)}</td>
+      <td>${ncPicked(a).map((p) => `<span class="survey-muted">${escapeHtml(p)}</span>`).join("<br>")}</td>
+      <td class="survey-words">${escapeHtml(a.easier || "")}</td>
+    </tr>`).join("") || `<tr><td colspan="6">${empty}</td></tr>`}</tbody>
+  </table></div>`;
+}
+
+function renderNewCustomers() {
+  if (fresh.error) {
+    return `<div class="wp-state is-error"><p class="wp-state-title">The survey could not be loaded</p><p class="wp-state-body">${escapeHtml(fresh.error)}</p><button class="wp-button is-sm" type="button" data-nc-reload>Try again</button></div>`;
+  }
+  if (fresh.loading || !fresh.data) return '<div class="wp-loading"><span class="wp-spinner"></span> Reading the answers</div>';
+  const d = fresh.data;
+  const t = d.totals;
+  return `
+    ${t.recipients ? "" : '<div class="wp-alert is-warning"><div><strong>No recipient list yet.</strong> Answers are still saved, but no personal links have been made.</div></div>'}
+    ${d.unreadable ? `<div class="wp-alert is-warning"><div><strong>${d.unreadable} saved ${d.unreadable === 1 ? "answer" : "answers"} could not be read just now</strong> and ${d.unreadable === 1 ? "is" : "are"} not in the figures below. Nothing is lost - press Read again.</div></div>` : ""}
+    <p class="survey-summary"><strong>${t.fromSendGroup}</strong> of the ${KR.format(t.sendGroup)} customers sent the survey have answered${t.sendGroup ? ` (${pct(t.fromSendGroup, t.sendGroup)})` : ""} · <strong>${t.answers}</strong> ${t.answers === 1 ? "answer" : "answers"} in all, ${t.finished} sent with the button · ${t.anonymous} without a personal link${t.fromControlGroup ? ` · <strong>${t.fromControlGroup}</strong> from the control group, which was not mailed` : ""}${t.unknownToken ? ` · ${t.unknownToken} with a link that is not on the list` : ""}</p>
+    <div class="signup-toolbar survey-toolbar">
+      <div class="wp-segment" role="tablist" aria-label="Split the answers">
+        ${SPLITS.map(([id, label]) => `<button class="wp-segment-item${fresh.split === id ? " active" : ""}" type="button" role="tab" aria-selected="${fresh.split === id}" data-nc-split="${id}">${label}</button>`).join("")}
+      </div>
+      <label class="wp-check"><input type="checkbox" data-nc-test ${fresh.showTest ? "checked" : ""}> Show test answers</label>
+      <button class="wp-button is-sm" type="button" data-nc-export>Download answers (CSV)</button>
+      <button class="wp-button is-sm" type="button" data-nc-reload>Read again</button>
+    </div>
+    ${fresh.split === "all" ? ncOverall(d) : ncSplit(d, fresh.split)}
+    <h3 class="survey-subhead">What would make it easier to order again${t.written ? ` <span class="survey-muted">${t.written} written</span>` : ""}</h3>
+    <div class="signup-toolbar survey-toolbar">
+      <input class="wp-input signup-filter" type="search" placeholder="Filter by company, track, market or words" aria-label="Filter" value="${escapeHtml(fresh.filter)}" data-nc-filter>
+      <label class="wp-check"><input type="checkbox" data-nc-words ${fresh.onlyWords ? "checked" : ""}> Only answers with words</label>
+    </div>
+    ${ncAnswers()}
+    <p class="survey-muted">The page: <code>…/new-customer-survey-2026</code> in the DK, UK, US and EU stores. A personal link adds <code>#k=</code> and a code after the address. The page saves after every answer, so an answer that stopped before Send still counts; each customer counts once, on their latest answer.</p>`;
+}
+
+function exportNewCsv() {
+  if (!fresh.data) return;
+  const qs = fresh.data.questions || [];
+  const pick = (a, q) => (q.multi ? (a[q.id] || []) : a[q.id] ? [a[q.id]] : []).map((id) => ncOptionLabel(q.id, id)).join(", ");
+  const rows = ncRows().map((a) => {
+    const r = a.recipient || {};
+    return [when(a.at), ncWho(a), r.debitor ?? "", debitorMatchedBy(a.recipient), r.kontakt ?? "", a.track, a.market, r.gruppe ?? "", r.foersteKoeb ?? "", r.foersteKoebKr ?? "", ...qs.map((q) => pick(a, q)), a.easier || "", (a.step || 6) >= 6 ? "Yes" : "No", a.store, a.lang];
+  });
+  const head = ["Answered", "Customer", "Debtor no.", "Debtor matched by", "Contact", "Track", "Market", "Group", "First order", "First order DKK", ...qs.map((q) => `${questionNo(q)} ${q.label}`), "Q5 In their words", "Sent with the button", "Store", "Language"];
+  download("new-customer-survey-answers.csv", csv([head, ...rows]));
+}
+
+async function loadNew() {
+  fresh.loading = true;
+  fresh.error = "";
+  render();
+  try {
+    fresh.data = await request("results", `&survey=${NEW_SURVEY}${fresh.showTest ? "&test=1" : ""}`);
+  } catch (error) {
+    fresh.error = error.message;
+  }
+  fresh.loading = false;
+  render();
+}
+
+function chooseSurvey(id) {
+  view.survey = id === "new" ? "new" : "lapsed";
+  try { window.localStorage.setItem(CHOICE_KEY, view.survey); } catch { /* the choice is a convenience */ }
+  const s = view.survey === "new" ? fresh : state;
+  if (!s.data && !s.loading) {
+    if (view.survey === "new") loadNew();
+    else load();
+    return;
+  }
+  render();
 }
 
 function exportCsv(kind) {
@@ -332,19 +513,34 @@ export function initCustomerSurvey() {
     if (link) copy(link.dataset.surveyCopy);
     const mark = target.closest("[data-survey-mark-test]");
     if (mark) markTest(mark.dataset.sid, mark.dataset.at);
+    const which = target.closest("[data-survey-switch]");
+    if (which && which.dataset.surveySwitch !== view.survey) chooseSurvey(which.dataset.surveySwitch);
+    if (target.closest("[data-nc-reload]")) loadNew();
+    const split = target.closest("[data-nc-split]");
+    if (split) { fresh.split = split.dataset.ncSplit; render(); }
+    if (target.closest("[data-nc-export]")) exportNewCsv();
   });
   node.addEventListener("change", (event) => {
-    const box = event.target instanceof Element ? event.target.closest("[data-survey-test]") : null;
+    const el = event.target instanceof Element ? event.target : null;
+    if (!el) return;
+    const ncTest = el.closest("[data-nc-test]");
+    if (ncTest) { fresh.showTest = ncTest.checked; loadNew(); return; }
+    const words = el.closest("[data-nc-words]");
+    if (words) { fresh.onlyWords = words.checked; render(); return; }
+    const box = el.closest("[data-survey-test]");
     if (!box) return;
     state.showTest = box.checked;
     load();
   });
   node.addEventListener("input", (event) => {
-    const field = event.target instanceof Element ? event.target.closest("[data-survey-filter]") : null;
-    if (!field) return;
-    state.filter = field.value;
+    const el = event.target instanceof Element ? event.target : null;
+    const ncField = el ? el.closest("[data-nc-filter]") : null;
+    const field = el ? el.closest("[data-survey-filter]") : null;
+    if (!field && !ncField) return;
+    if (ncField) fresh.filter = ncField.value;
+    else state.filter = field.value;
     render();
-    const again = node.querySelector("[data-survey-filter]");
+    const again = node.querySelector(ncField ? "[data-nc-filter]" : "[data-survey-filter]");
     if (again) {
       again.focus();
       again.setSelectionRange(again.value.length, again.value.length);
@@ -354,6 +550,8 @@ export function initCustomerSurvey() {
 
 export function loadCustomerSurvey() {
   initCustomerSurvey();
-  if (state.data || state.loading) { render(); return; }
-  load();
+  const s = view.survey === "new" ? fresh : state;
+  if (s.data || s.loading) { render(); return; }
+  if (view.survey === "new") loadNew();
+  else load();
 }

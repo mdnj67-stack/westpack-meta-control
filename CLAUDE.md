@@ -2019,6 +2019,22 @@ per-store pages, not a move. The send script refuses a page without the block.
   `tmp/playwright-runner/survey-languages-check.js` walks all 18 stores (phone + laptop) with the checkout's block.
   Change the Danish and every language changes with it.
 
+### The new-customer survey (2026-12-02)
+
+Asked for after the retention research found that nobody had asked NEW customers anything ("Kundens egen stemme" -
+the user: "vi skal bare ud over stepperne og have sat det op"). New customers 60-180 days after a first purchase, no
+second purchase yet: what they use the packaging for, whether they needed more and ordered elsewhere (and why), how they
+find us again (tests retention Hypotese 9: newcomers re-find commodity products via Google), how long an order lasts,
+and in their own words what would make reordering easier. Same machinery as the lapsed survey:
+`server/survey/new-customer-survey.js` (SURVEY_ID `new-customer-2026`, closed answer lists), `api/survey.js` with
+`?survey=new-customer-2026` (no `survey=` is still the lapsed survey, unchanged; an unknown id is 400; the mail imports
+are lapsed-only), `templates/new-customer-survey/survey.html` (DA for DK, EN for UK/US/EU; URL key
+`new-customer-survey-2026`, one page per store; README there), the "New customers" switch in the Customer survey view,
+`tests/new-customer-survey.test.js`. The page never names the company. The Signup Lab excludes the page
+(`signup/core/rules.js`). The send kit (gitignored, holds e-mails) is `tmp/klaviyo-inaktive-kunder/nye-kunder-2026-12/`:
+a 70/30 send/control draw, so the survey is also the retention programme's first small experiment (second purchase
+within 120 days, send vs control). The mail is plain text without a logo, to stay a service mail.
+
 ## Agent workflow for this subsystem
 
 `.claude/workflows/campaign-studio-pipeline.js` is a saved Workflow implementing a scope → build →

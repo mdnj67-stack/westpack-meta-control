@@ -7321,6 +7321,39 @@ body[data-workspace="signup"] .subnav-button.active .wp-nav-icon {
   background: var(--wp-border-strong);
 }
 
+/* Which survey is on screen: stopped customers or new customers. */
+.survey-switch {
+  margin-bottom: var(--wp-space-4);
+}
+
+/* New customers: one bar table per question, side by side where there is room. */
+.survey-questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--wp-space-4);
+  align-items: start;
+  margin-bottom: var(--wp-space-4);
+}
+
+.survey-questions .survey-reasons {
+  margin-bottom: 0;
+}
+
+/* ... and split by track or market: a column per group, each cell its count, share and a bar. */
+.survey-split {
+  margin-bottom: var(--wp-space-4);
+}
+
+.survey-matrix td.is-numeric,
+.survey-matrix th.is-numeric {
+  min-width: 96px;
+  white-space: nowrap;
+}
+
+.survey-matrix .survey-bar {
+  margin: var(--wp-space-1) 0 0 auto;
+}
+
 @media (max-width: 960px) {
   .survey-delivery {
     grid-template-columns: minmax(0, 1fr);
