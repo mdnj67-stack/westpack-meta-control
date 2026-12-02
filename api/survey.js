@@ -37,8 +37,16 @@ const SURVEYS = { [lapsedSurvey.SURVEY_ID]: lapsedSurvey, [newCustomerSurvey.SUR
 const DEFAULT_SURVEY = lapsedSurvey.SURVEY_ID;
 
 const STORE_ORIGIN = /^https:\/\/www\.westpack\.com$|^https:\/\/westpack-staging\.wexohosting\.com$/;
+const STAGING_ORIGIN = /^https:\/\/westpack-staging\.wexohosting\.com$/;
 const APP_ORIGIN = /^https:\/\/project-4fcxa\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const MAX_BYTES = 8192;
+// Where an answer came from: the live store, staging, the app, or anything else (a script, curl, another site). The
+// new-customer survey counts only the store and the app as customers' answers (survey.summarize).
+const originOf = (origin) => (STAGING_ORIGIN.test(origin) ? "staging" : STORE_ORIGIN.test(origin) ? "store" : APP_ORIGIN.test(origin) ? "app" : "other");
+// Characters, not bytes: three full answers of 1,500 characters, dense with quotes or line breaks, are ~9,000 escaped.
+const MAX_BYTES = 16384;
+// The page each survey's links point at. A recipient list for one survey must not carry another survey's links.
+const PAGE_OF = { [lapsedSurvey.SURVEY_ID]: "customer-survey-2026", [newCustomerSurvey.SURVEY_ID]: "new-customer-survey-2026" };
+const linkPage = (link) => (String(link || "").match(/^https?:\/\/[^/]+\/[a-z]{3}_[a-z]{2}_[a-z]{3}\/([a-z0-9-]+)(?:[#?]|$)/) || [])[1] || "";
 const MAX_RECIPIENT_BYTES = 2 * 1024 * 1024;
 
 function cors(req, res) {
@@ -55,18 +63,23 @@ function readText(req, limit) {
   if (typeof req.body === "string") return Promise.resolve(req.body);
   if (Buffer.isBuffer(req.body)) return Promise.resolve(req.body.toString("utf8"));
   if (req.body && typeof req.body === "object") return Promise.resolve(JSON.stringify(req.body));
+  // the chunks are kept as bytes and decoded once: a chunk can end inside "æ", and decoding each on its own breaks it
   return new Promise((resolve, reject) => {
-    let body = "";
-    req.on("data", (c) => { body += c; if (body.length > limit) { reject(new Error("too large")); req.destroy(); } });
-    req.on("end", () => resolve(body));
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => { chunks.push(Buffer.from(c)); size += c.length; if (size > limit * 4) { reject(new Error("too large")); req.destroy(); } });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
 }
 
+// An object, or an error: `null`, an array or a number as the body is a malformed request, never a crash.
 async function readJson(req, limit) {
   const text = await readText(req, limit);
   if (text.length > limit) throw new Error("too large");
-  return JSON.parse(text || "{}");
+  const value = JSON.parse(text || "{}");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("not an object");
+  return value;
 }
 
 module.exports = async function handler(req, res) {
@@ -83,10 +96,12 @@ module.exports = async function handler(req, res) {
     if (req.method !== "POST") return sendJson(res, 405, { error: "POST only." });
     let input;
     try { input = await readJson(req, MAX_BYTES); } catch { return sendJson(res, 400, { error: "Expected a small JSON body." }); }
-    const out = survey.sanitizeSubmission(input);
+    // a body built to break the sanitiser (an object whose toString is not a function) is a bad request, not a 500
+    let out;
+    try { out = survey.sanitizeSubmission(input); } catch { return sendJson(res, 400, { error: "Expected a small JSON body." }); }
     if (out.error) return sendJson(res, 400, { error: out.error });
     if (out.drop) return sendJson(res, 200, { ok: true });
-    out.record.origin = STORE_ORIGIN.test(req.headers.origin || "") ? "store" : APP_ORIGIN.test(req.headers.origin || "") ? "app" : "other";
+    out.record.origin = originOf(req.headers.origin || "");
     try { await store.writeResponse(survey.SURVEY_ID, out.record); } catch { return sendJson(res, 503, { error: "The answer could not be saved. Try again in a moment." }); }
     return sendJson(res, 200, { ok: true });
   }
@@ -126,11 +141,24 @@ module.exports = async function handler(req, res) {
     if (req.method !== "POST") return sendJson(res, 405, { error: "POST only." });
     let input;
     try { input = await readJson(req, MAX_RECIPIENT_BYTES); } catch { return sendJson(res, 400, { error: "Expected JSON under 2 MB." }); }
+    // The upload REPLACES the survey's list, so it is refused rather than half-applied: a list whose links point at
+    // another survey's page (sent without the right `survey=`), a list that keeps no rows, and - for the new-customer
+    // survey - a list that loses any row or link on the way in.
+    const raw = Array.isArray(input.recipients) ? input.recipients : [];
+    const otherPages = new Set(Object.values(PAGE_OF).filter((p) => p !== PAGE_OF[survey.SURVEY_ID]));
+    const foreign = raw.filter((r) => r && typeof r === "object" && otherPages.has(linkPage(r.link)));
+    if (foreign.length) return sendJson(res, 400, { error: `${foreign.length} link(s) point at the page ${linkPage(foreign[0].link)}, not ${PAGE_OF[survey.SURVEY_ID]}. Upload them with the survey= they belong to; nothing was changed.` });
     const out = survey.sanitizeRecipients(input.recipients);
     if (out.error) return sendJson(res, 400, { error: out.error });
+    if (!out.recipients.length) return sendJson(res, 400, { error: "No recipient in the upload could be read; the stored list was left as it is." });
+    const dropped = raw.length - out.recipients.length;
+    const lostLinks = out.recipients.filter((r) => !r.link).length;
+    if (survey.SURVEY_ID === newCustomerSurvey.SURVEY_ID && (dropped || lostLinks)) {
+      return sendJson(res, 400, { error: `${dropped} row(s) could not be read and ${lostLinks} link(s) were not valid; the stored list was left as it is.` });
+    }
     try {
       const doc = await store.writeRecipients(survey.SURVEY_ID, out.recipients);
-      return sendJson(res, 200, { ok: true, count: doc.recipients.length, updatedAt: doc.updatedAt, store: { mode: store.storeMode() } });
+      return sendJson(res, 200, { ok: true, count: doc.recipients.length, dropped, updatedAt: doc.updatedAt, store: { mode: store.storeMode() } });
     } catch (e) { return sendJson(res, 502, { error: e.message }); }
   }
 

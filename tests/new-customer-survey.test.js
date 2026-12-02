@@ -107,7 +107,7 @@ test("the recipient list: known fields only, closed tracks and groups, the page'
   ]);
   assert.equal(recipients.length, 5, "a duplicate token and a bad one are left out");
   const a = recipients[0];
-  assert.deepEqual(Object.keys(a).sort(), ["debitor", "debitorKilde", "firma", "foersteKoeb", "foersteKoebKr", "gruppe", "kontakt", "land", "lang", "link", "marked", "spor", "store", "token"]);
+  assert.deepEqual(Object.keys(a).sort(), ["andetKoeb", "debitor", "debitorKilde", "firma", "foersteKoeb", "foersteKoebKr", "gruppe", "kontakt", "land", "lang", "link", "marked", "spor", "store", "token"]);
   assert.deepEqual(
     [a.firma, a.kontakt, a.marked, a.store, a.foersteKoeb, a.spor, a.foersteKoebKr, a.gruppe, a.debitor, a.debitorKilde, a.link],
     ["Guld & Co", "Mette", "DK", "dkk_dk_den", "2026-03-14", "Smykkeæsker med logo", 4312.5, "send", "7141499", "ordre", "https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=ab12cd34"],
@@ -135,9 +135,9 @@ test("summarize: one answer per customer, all three written answers with their c
     // customer A: two saves in one visit - the later-numbered one wins, even though it reached the server first
     { token: "aaaa1111", sid: "visita0001", seq: 4, at: "2026-12-02T09:00:05Z", since: "Bestilt andetsteds", easier: "Lavere fragt", use: "Guldsmed", lasts: "3_6m", find: "google", step: 6 },
     { token: "aaaa1111", sid: "visita0001", seq: 2, at: "2026-12-02T09:00:09Z", since: "Bestilt", step: 1 },
-    // customer B: an earlier visit, then a later one - the later visit is the answer
+    // customer B: an earlier visit, then a later one, both sent - the later visit is the answer
     { token: "bbbb2222", sid: "visitb0001", seq: 9, at: "2026-12-01T08:00:00Z", since: "Fine", easier: "Nothing", find: "direct", step: 6 },
-    { token: "bbbb2222", sid: "visitb0002", seq: 1, at: "2026-12-02T10:00:00Z", since: "Still have plenty", lasts: "gt12m", step: 4 },
+    { token: "bbbb2222", sid: "visitb0002", seq: 1, at: "2026-12-02T10:00:00Z", since: "Still have plenty", lasts: "gt12m", step: 6 },
     // without a personal link: its store gives the market
     { token: null, sid: "visitanon01", seq: 1, at: "2026-12-02T11:00:00Z", easier: "Faster delivery", lasts: "lt3m", find: "dont_know", step: 6, store: "gbp_uk_eng" },
     // the control group was never mailed: counted, and shown apart
@@ -152,8 +152,9 @@ test("summarize: one answer per customer, all three written answers with their c
   assert.equal(s.survey, "new-customer-2026");
   assert.deepEqual(
     [s.totals.recipients, s.totals.sendGroup, s.totals.controlGroup, s.totals.answers, s.totals.fromRecipients, s.totals.fromSendGroup, s.totals.fromControlGroup, s.totals.anonymous, s.totals.unknownToken, s.totals.finished, s.totals.written],
-    [5, 4, 1, 6, 4, 3, 1, 1, 1, 3, 6],
+    [5, 4, 1, 6, 4, 3, 1, 1, 1, 4, 6],
   );
+  assert.equal(s.written.find((w) => w.token === "bbbb2222").visits, 2, "the other visit on the code is counted beside the answer");
   assert.equal(s.answers.find((x) => x.token === "aaaa1111").use, "Guldsmed", "the visit's last save by number, not by arrival");
   assert.equal(s.answers.find((x) => x.token === "bbbb2222").since, "Still have plenty", "the customer's latest visit");
 
@@ -199,6 +200,52 @@ test("summarize: one answer per customer, all three written answers with their c
   // summarize(records, recipients) reads the same
   assert.deepEqual(survey.summarize(responses, RECIPIENTS).totals, s.totals);
   assert.equal(survey.summarize([]).totals.answers, 0);
+});
+
+// From the hard test of 2/12 2026: the page keeps a visit's answers per browser tab, so a second click on the mail link
+// opens an empty form - a few letters typed there must not hide the answer the customer already sent.
+test("a later unsent visit never hides a sent answer; staging and outside posts are tests; a lost &g=2 is marked", () => {
+  const recipients = [
+    { token: "aaaa1111", firma: "A", gruppe: "send" },
+    { token: "bbbb2222", firma: "B", gruppe: "genkoeb" },
+    { token: "cccc3333", firma: "C", gruppe: "send" },
+  ];
+  const responses = [
+    { token: "aaaa1111", sid: "visita0001", seq: 2, at: "2026-12-03T09:05:00Z", since: "Vi har nok", easier: "Genbestil", use: "Smykker", lasts: "3_6m", find: "google", step: 6, origin: "store" },
+    { token: "aaaa1111", sid: "visita0002", seq: 1, at: "2026-12-05T10:00:00Z", since: "hej", step: 1, origin: "store" },
+    // a repeat buyer whose link reached the page without &g=2
+    { token: "bbbb2222", sid: "visitb0001", seq: 1, at: "2026-12-03T11:00:00Z", since: "Fin service", step: 6, variant: "new", origin: "store" },
+    // the same customer's code typed on staging, and a post from outside the store: tests, not answers
+    { token: "cccc3333", sid: "visitc0001", seq: 1, at: "2026-12-03T12:00:00Z", since: "Fra staging", step: 6, origin: "staging" },
+    { token: null, sid: "visitx0001", seq: 1, at: "2026-12-03T13:00:00Z", since: "curl curl", step: 6, origin: "other" },
+  ];
+  const s = survey.summarize({ responses, recipients });
+  const a = s.written.find((w) => w.token === "aaaa1111");
+  assert.deepEqual([a.since, a.easier, a.step, a.visits], ["Vi har nok", "Genbestil", 6, 2]);
+  assert.equal(s.totals.answers, 2, "staging and outside posts are not customers' answers");
+  assert.equal(s.written.some((w) => /staging|curl/.test(w.since)), false);
+  const b = s.written.find((w) => w.token === "bbbb2222");
+  assert.equal(b.variantMismatch, true);
+  assert.equal(a.variantMismatch, false);
+  assert.equal(s.totals.variantMismatch, 1);
+  // with the tests shown they are there, marked as tests
+  const t = survey.summarize({ responses, recipients, includeTest: true });
+  assert.deepEqual(t.written.filter((w) => w.test).map((w) => w.origin).sort(), ["other", "staging"]);
+  // no control group on the list: no control-group line
+  assert.deepEqual(s.groups.map((g) => g.id), ["send", "genkoeb"]);
+  // an address in a list field is caught before the field is cut to length
+  const { recipients: kept } = survey.sanitizeRecipients([{ token: "dddd4444", firma: `${"x".repeat(150)} mette@guldsmed.dk`, marked: "a@b.dk" }]);
+  assert.deepEqual([kept[0].firma, kept[0].marked], ["", ""]);
+});
+
+test("the CSV opens in Excel: a BOM and no sep line, and a cell that would be a formula is kept as text", () => {
+  const view = fs.readFileSync(path.join(ROOT, "src", "customer-survey.js"), "utf8");
+  const body = view.slice(view.indexOf("function csv(rows)"), view.indexOf("function download("));
+  const csv = Function(`${body}; return csv;`)();
+  const out = csv([["A", "B"], ["=1+1", "- Flere størrelser"], ["+4512345678", "@SUM(1)"], ["Smykkeæsker", 'Sagt "ja"']]);
+  assert.equal(out.charCodeAt(0), 0xfeff);
+  assert.equal(/sep=/.test(out), false);
+  assert.deepEqual(out.slice(1).split("\r\n"), ['"A";"B"', `"'=1+1";"'- Flere størrelser"`, `"'+4512345678";"'@SUM(1)"`, '"Smykkeæsker";"Sagt ""ja"""']);
 });
 
 test("without numbered saves, the save that got furthest wins, then the latest", () => {
@@ -312,10 +359,42 @@ test("the route: survey=new-customer-2026 goes to the new module; without it, ev
 
     // recipients, mark_test and delete_test act on the chosen survey
     log.length = 0;
-    const up = await call(handler, { method: "POST", url: "/api/survey?action=recipients&survey=new-customer-2026", cookie, body: JSON.stringify({ recipients: [{ token: "ab12cd34", email: "x@y.dk", gruppe: "send", spor: "Andet" }] }) });
+    const NEW_LINK = "https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=ab12cd34";
+    const up = await call(handler, { method: "POST", url: "/api/survey?action=recipients&survey=new-customer-2026", cookie, body: JSON.stringify({ recipients: [{ token: "ab12cd34", email: "x@y.dk", gruppe: "send", spor: "Andet", link: NEW_LINK }] }) });
     assert.equal(up.status, 200);
     assert.equal(log[0][1], "new-customer-2026");
     assert.deepEqual([log[0][2][0].gruppe, log[0][2][0].spor, log[0][2][0].email], ["send", "Andet", undefined]);
+    // An upload REPLACES the list, so these are refused and nothing is written (2/12 hard test): the new survey's links
+    // sent without survey= (they would have replaced the lapsed survey's list), the lapsed page's links sent to the new
+    // survey, a list that keeps no row, a new-survey row lost or link blanked on the way in, and a body that is null.
+    log.length = 0;
+    const refusedUploads = [
+      ["/api/survey?action=recipients", { recipients: [{ token: "ab12cd34", link: NEW_LINK }] }, /point at the page new-customer-survey-2026/],
+      ["/api/survey?action=recipients&survey=new-customer-2026", { recipients: [{ token: "ab12cd34", gruppe: "send", link: "https://www.westpack.com/dkk_dk_den/customer-survey-2026#k=ab12cd34" }] }, /point at the page customer-survey-2026/],
+      ["/api/survey?action=recipients&survey=new-customer-2026", { recipients: [] }, /No recipient/],
+      ["/api/survey?action=recipients&survey=new-customer-2026", { recipients: [{ Token: "ab12cd34" }] }, /No recipient/],
+      ["/api/survey?action=recipients&survey=new-customer-2026", { recipients: [{ token: "ab12cd34", gruppe: "send", link: NEW_LINK }, { token: "bad" }] }, /1 row\(s\) could not be read/],
+      ["/api/survey?action=recipients&survey=new-customer-2026", { recipients: [{ token: "ab12cd34", gruppe: "genkoeb", link: NEW_LINK }] }, /1 link\(s\) were not valid/],
+    ];
+    for (const [url, body, message] of refusedUploads) {
+      const res = await call(handler, { method: "POST", url, cookie, body: JSON.stringify(body) });
+      if (!cookie && isAuthEnabled(config)) continue;
+      assert.equal(res.status, 400, url + " " + JSON.stringify(body).slice(0, 80));
+      assert.match(res.json.error, message);
+    }
+    if (cookie || !isAuthEnabled(config)) {
+      assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=recipients&survey=new-customer-2026", cookie, body: "null" })).status, 400);
+      assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=delete_test&survey=new-customer-2026", cookie, body: "null" })).status, 400);
+    }
+    assert.equal(log.filter((l) => l[0] === "writeRecipients").length, 0, "a refused upload writes nothing");
+    // a body built to crash the sanitiser is a 400, not a 500; where an answer came from is recorded
+    log.length = 0;
+    assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", body: JSON.stringify(ok({ hp: { toString: 1 } })) })).status, 400);
+    await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", origin: "https://westpack-staging.wexohosting.com", body: JSON.stringify(ok()) });
+    await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", origin: "", body: JSON.stringify(ok()) });
+    await call(handler, { method: "POST", url: "/api/survey?action=submit&survey=new-customer-2026", body: JSON.stringify(ok()) });
+    assert.deepEqual(log.filter((l) => l[0] === "write").map((l) => l[2].origin), ["staging", "other", "store"]);
+    log.length = 0;
     log.length = 0;
     assert.equal((await call(handler, { method: "POST", url: "/api/survey?action=mark_test&survey=new-customer-2026", cookie, body: JSON.stringify({ answers: [{ sid: "visita0001" }] }) })).status, 200);
     assert.deepEqual(log, [["mark", "new-customer-2026"]]);
@@ -538,7 +617,7 @@ test("biblen's survey view: the written answers first, both taps' bars after, a 
   assert.match(view, /<th>Answered<\/th><th>Customer<\/th><th>Variant<\/th>/);
   assert.match(view, /escapeHtml\(ncVariantLabel\(w\.variant\)\)/);
   assert.match(view, /split === "variant" \? d\.byVariant/);
-  assert.match(view, /"Contact", "Variant", "Track"/);
+  assert.match(view, /"Contact", "Variant", "Asked the other group's Q1", "Track"/);
   assert.match(view, /t\.fromGenkoebGroup\}<\/strong> of the \$\{KR\.format\(t\.genkoebGroup\)\} repeat buyers have answered/);
   // nothing in the view writes but the test marking: the only POST is mark_test
   assert.deepEqual(view.match(/method: "POST"/g), ['method: "POST"']);

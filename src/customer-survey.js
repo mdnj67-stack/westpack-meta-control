@@ -46,8 +46,10 @@ async function request(action, params = "") {
     window.dispatchEvent(new CustomEvent("westpack-auth-required"));
     throw new Error("Session expired. Log in again.");
   }
-  const payload = await response.json().catch(() => ({}));
+  const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(payload?.error || `Request failed (${response.status}).`);
+  // a 200 that is not JSON (a proxy page, a cut-off answer) is an error with a way to try again, never a stuck spinner
+  if (!payload || typeof payload !== "object") throw new Error("The answer from the server could not be read. Press Try again.");
   return payload;
 }
 
@@ -88,9 +90,16 @@ function matches(text) {
   return !f || String(text).toLowerCase().includes(f);
 }
 
+// For Excel. No "sep=;" line: with it Excel ignores the BOM and shows "Smykkeæsker" as "SmykkeÃ¦sker" (checked in a
+// Danish Excel 2/12 2026, which splits on ";" by itself). The answers come from a public page, so a cell that Excel
+// would read as a formula (=, +, -, @, tab, CR first) gets an apostrophe in front: "- Flere størrelser" stays text,
+// and "=HYPERLINK(...)" cannot become a live link.
 function csv(rows) {
-  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  return "﻿sep=;\r\n" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
+  const cell = (v) => {
+    const s = String(v ?? "");
+    return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+  };
+  return "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
 }
 
 function download(name, text) {
@@ -376,6 +385,13 @@ function ncRows() {
 function ncWrittenLabel(id) {
   return fresh.data?.writtenQuestions?.find((w) => w.id === id)?.label || id;
 }
+// A customer who saw the other group's question 1: a repeat buyer whose link lost "&g=2" on the way (a mail program,
+// a forward), or the other way round. The answer is kept; the row says so.
+function ncMismatchNote(w) {
+  return w.recipient?.gruppe === "genkoeb"
+    ? "A repeat buyer, but the link reached the page without &g=2, so they were asked the non-returners' question 1."
+    : "Not a repeat buyer, but the page was opened with &g=2, so they were asked the repeat buyers' question 1.";
+}
 // Question 1's header names both wordings: the answers of both variants share the column.
 function ncQ1Header() {
   const q = fresh.data?.writtenQuestions?.find((w) => w.id === "since");
@@ -386,12 +402,12 @@ function ncQ1Header() {
 function ncAnswers() {
   const rows = ncRows();
   const empty = fresh.data?.written?.length ? "No answers match." : "No answers yet.";
-  return `<div class="wp-table-wrap"><table class="wp-table survey-table">
+  return `<div class="wp-table-wrap"><table class="wp-table survey-table survey-nc">
     <thead><tr><th>Answered</th><th>Customer</th><th>Variant</th><th>Track · market</th><th>${ncQ1Header()}</th><th>Q2 · ${escapeHtml(ncWrittenLabel("easier"))}</th><th>Q3 · ${escapeHtml(ncWrittenLabel("use"))}</th><th>Picked</th></tr></thead>
     <tbody>${rows.map((w) => `<tr>
-      <td>${escapeHtml(when(w.at))}${(w.step || NEW_SENT_STEP) < NEW_SENT_STEP ? '<br><span class="survey-muted">Did not press Send</span>' : ""}${w.test ? ' <span class="wp-badge">Test</span>' : `<br><button class="wp-button is-sm" type="button" data-survey-mark-test data-sid="${escapeHtml(w.sid || "")}" data-at="${escapeHtml(w.at || "")}">Mark as test</button>`}</td>
-      <td>${escapeHtml(ncWho(w))}${debitorLine(w.recipient)}${ncFirstOrder(w.recipient)}</td>
-      <td><span class="wp-status${w.variant === "repeat" ? " is-success" : ""}">${escapeHtml(ncVariantLabel(w.variant))}</span></td>
+      <td>${escapeHtml(when(w.at))}${(w.step || NEW_SENT_STEP) < NEW_SENT_STEP ? '<br><span class="survey-muted">Did not press Send</span>' : ""}${w.visits > 1 ? `<br><span class="survey-muted" title="The link was opened in ${w.visits} visits (a second click, or a colleague). This is the latest that pressed Send, else the latest.">${w.visits} visits on this link</span>` : ""}${w.test ? ' <span class="wp-badge">Test</span>' : `<br><button class="wp-button is-sm" type="button" data-survey-mark-test data-sid="${escapeHtml(w.sid || "")}" data-at="${escapeHtml(w.at || "")}">Mark as test</button>`}</td>
+      <td class="survey-who">${escapeHtml(ncWho(w))}${debitorLine(w.recipient)}${ncFirstOrder(w.recipient)}</td>
+      <td><span class="wp-status${w.variant === "repeat" ? " is-success" : ""}">${escapeHtml(ncVariantLabel(w.variant))}</span>${w.variantMismatch ? `<br><span class="wp-status is-warning" title="${escapeHtml(ncMismatchNote(w))}">${w.recipient?.gruppe === "genkoeb" ? "Repeat buyer" : "Not a repeat buyer"}</span>` : ""}</td>
       <td>${escapeHtml(w.spor)}${w.spor && w.marked ? "<br>" : ""}<span class="survey-muted">${escapeHtml(w.marked)}</span></td>
       <td class="survey-words">${escapeHtml(w.since)}</td>
       <td class="survey-words">${escapeHtml(w.easier)}</td>
@@ -411,18 +427,18 @@ function renderNewCustomers() {
   return `
     ${t.recipients ? "" : '<div class="wp-alert is-warning"><div><strong>No recipient list yet.</strong> Answers are still saved, but no personal links have been made.</div></div>'}
     ${d.unreadable ? `<div class="wp-alert is-warning"><div><strong>${d.unreadable} saved ${d.unreadable === 1 ? "answer" : "answers"} could not be read just now</strong> and ${d.unreadable === 1 ? "is" : "are"} not in the figures below. Nothing is lost - press Read again.</div></div>` : ""}
-    <p class="survey-summary"><strong>${t.fromSendGroup}</strong> of the ${KR.format(t.sendGroup)} customers without a second order have answered${t.sendGroup ? ` (${pct(t.fromSendGroup, t.sendGroup)})` : ""} <span class="survey-muted">${escapeHtml(ncVariantLabel("new"))}</span></p>
-    ${t.genkoebGroup || t.fromGenkoebGroup ? `<p class="survey-summary"><strong>${t.fromGenkoebGroup}</strong> of the ${KR.format(t.genkoebGroup)} repeat buyers have answered${t.genkoebGroup ? ` (${pct(t.fromGenkoebGroup, t.genkoebGroup)})` : ""} <span class="survey-muted">${escapeHtml(ncVariantLabel("repeat"))}</span></p>` : ""}
-    <p class="survey-summary"><strong>${t.answers}</strong> ${t.answers === 1 ? "answer" : "answers"} in all, ${t.finished} sent with the button · ${t.anonymous} without a personal link${t.fromControlGroup ? ` · <strong>${t.fromControlGroup}</strong> from the control group, which was not mailed` : ""}${t.unknownToken ? ` · ${t.unknownToken} with a link that is not on the list` : ""}</p>
-    <h3 class="survey-subhead">In their own words</h3>
+    ${t.sendGroup ? `<p class="survey-summary"><span class="survey-muted">${escapeHtml(ncVariantLabel("new"))}:</span> <strong>${t.fromSendGroup}</strong> of the ${KR.format(t.sendGroup)} customers without a second order have answered (${pct(t.fromSendGroup, t.sendGroup)})</p>` : ""}
+    ${t.genkoebGroup || t.fromGenkoebGroup ? `<p class="survey-summary"><span class="survey-muted">${escapeHtml(ncVariantLabel("repeat"))}:</span> <strong>${t.fromGenkoebGroup}</strong> of the ${KR.format(t.genkoebGroup)} repeat buyers have answered${t.genkoebGroup ? ` (${pct(t.fromGenkoebGroup, t.genkoebGroup)})` : ""}</p>` : ""}
+    <p class="survey-summary"><strong>${t.answers}</strong> ${t.answers === 1 ? "answer" : "answers"} in all, ${t.finished} sent with the button · ${t.anonymous} without a personal link${t.fromControlGroup ? ` · <strong>${t.fromControlGroup}</strong> from the control group, which was not mailed` : ""}${t.unknownToken ? ` · ${t.unknownToken} with a link that is not on the list` : ""}${t.variantMismatch ? ` · <strong>${t.variantMismatch}</strong> asked the other group's question 1 (marked in the table)` : ""}</p>
+    <h3 class="survey-subhead">In their own words <button class="wp-button is-sm is-ghost" type="button" data-nc-jump>Quick picks below</button></h3>
     <div class="signup-toolbar survey-toolbar">
-      <input class="wp-input signup-filter" type="search" placeholder="Filter by company, track, market or words" aria-label="Filter" value="${escapeHtml(fresh.filter)}" data-nc-filter>
+      <input class="wp-input signup-filter" type="search" placeholder="Filter the answers" aria-label="Filter by company, track, market or words" value="${escapeHtml(fresh.filter)}" data-nc-filter>
       <label class="wp-check"><input type="checkbox" data-nc-test ${fresh.showTest ? "checked" : ""}> Show test answers</label>
       <button class="wp-button is-sm" type="button" data-nc-export>Download answers (CSV)</button>
       <button class="wp-button is-sm" type="button" data-nc-reload>Read again</button>
     </div>
     ${ncAnswers()}
-    <h3 class="survey-subhead">And quickly <span class="survey-muted">the two optional taps</span></h3>
+    <h3 class="survey-subhead" id="nc-picks">Quick picks <span class="survey-muted">two optional questions with set answers</span></h3>
     <div class="signup-toolbar survey-toolbar">
       <div class="wp-segment" role="tablist" aria-label="Split the answers">
         ${SPLITS.map(([id, label]) => `<button class="wp-segment-item${fresh.split === id ? " active" : ""}" type="button" role="tab" aria-selected="${fresh.split === id}" data-nc-split="${id}">${label}</button>`).join("")}
@@ -435,12 +451,17 @@ function renderNewCustomers() {
 function exportNewCsv() {
   if (!fresh.data) return;
   const qs = fresh.data.questions || [];
+  // the time as "2026-12-03 08:58" (local), so the column sorts; the group in words; a test answer says so
+  const stamp = (at) => { const t = new Date(at || ""); if (!Number.isFinite(t.getTime())) return ""; const p = (n) => String(n).padStart(2, "0"); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`; };
+  const groupLabel = (g) => (g === "send" ? "No second order" : g === "genkoeb" ? "Repeat buyer" : g === "kontrol" ? "Control group" : "");
   const rows = ncRows().map((w) => {
     const r = w.recipient || {};
-    return [when(w.at), ncWho(w), r.debitor ?? "", debitorMatchedBy(w.recipient), r.kontakt ?? "", ncVariantLabel(w.variant), w.spor, w.marked, r.gruppe ?? "", r.foersteKoeb ?? "", r.foersteKoebKr ?? "", w.since, w.easier, w.use, ...qs.map((q) => ncOptionLabel(q.id, w[q.id])), (w.step || NEW_SENT_STEP) >= NEW_SENT_STEP ? "Yes" : "No", w.store || "", w.lang || ""];
+    return [stamp(w.at), ncWho(w), r.debitor ?? "", debitorMatchedBy(w.recipient), r.kontakt ?? "", ncVariantLabel(w.variant), w.variantMismatch ? "Yes" : "", w.spor, w.marked, groupLabel(r.gruppe), r.foersteKoeb ?? "", r.foersteKoebKr ?? "", r.andetKoeb ?? "", w.since, w.easier, w.use, ...qs.map((q) => ncOptionLabel(q.id, w[q.id])), (w.step || NEW_SENT_STEP) >= NEW_SENT_STEP ? "Yes" : "No", w.visits || 1, w.test ? "Test" : "", w.store || "", w.lang || ""];
   });
-  const head = ["Answered", "Customer", "Debtor no.", "Debtor matched by", "Contact", "Variant", "Track", "Market", "Group", "First order", "First order DKK", `Q1 ${ncWrittenLabel("since")}`, `Q2 ${ncWrittenLabel("easier")}`, `Q3 ${ncWrittenLabel("use")}`, ...qs.map((q) => `${questionNo(q)} ${q.label}`), "Sent with the button", "Store", "Language"];
-  download("new-customer-survey-answers.csv", csv([head, ...rows]));
+  const q1 = fresh.data.writtenQuestions?.find((w) => w.id === "since");
+  const head = ["Answered", "Customer", "Debtor no.", "Debtor matched by", "Contact", "Variant", "Asked the other group's Q1", "Track", "Market", "Group", "First order", "First order DKK", "Second order", `Q1 ${q1?.label || "since"}${q1?.labelRepeat && q1.labelRepeat !== q1.label ? ` / repeat buyers: ${q1.labelRepeat}` : ""}`, `Q2 ${ncWrittenLabel("easier")}`, `Q3 ${ncWrittenLabel("use")}`, ...qs.map((q) => `${questionNo(q)} ${q.label}`), "Sent with the button", "Visits on the link", "Test", "Store", "Language"];
+  // a filtered list says so in the file name, so a part is never taken for the whole
+  download(`new-customer-survey-answers${fresh.filter.trim() ? "-filtered" : ""}.csv`, csv([head, ...rows]));
 }
 
 async function loadNew() {
@@ -448,7 +469,9 @@ async function loadNew() {
   fresh.error = "";
   render();
   try {
-    fresh.data = await request("results", `&survey=${NEW_SURVEY}${fresh.showTest ? "&test=1" : ""}`);
+    const data = await request("results", `&survey=${NEW_SURVEY}${fresh.showTest ? "&test=1" : ""}`);
+    if (!data.totals || !Array.isArray(data.written) || !Array.isArray(data.questions)) throw new Error("The answer from the server is not the survey's results. Press Try again.");
+    fresh.data = data;
   } catch (error) {
     fresh.error = error.message;
   }
@@ -506,7 +529,9 @@ async function load() {
   state.error = "";
   render();
   try {
-    state.data = await request("results", state.showTest ? "&test=1" : "");
+    const data = await request("results", state.showTest ? "&test=1" : "");
+    if (!Array.isArray(data.recipients) || !data.totals) throw new Error("The answer from the server is not the survey's results. Press Read again.");
+    state.data = data;
   } catch (error) {
     state.error = error.message;
   }
@@ -536,6 +561,8 @@ export function initCustomerSurvey() {
     const split = target.closest("[data-nc-split]");
     if (split) { fresh.split = split.dataset.ncSplit; render(); }
     if (target.closest("[data-nc-export]")) exportNewCsv();
+    // the picks sit under every written answer; a button, not an #anchor - the app reads the address's hash as a route
+    if (target.closest("[data-nc-jump]")) node.querySelector("#nc-picks")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   node.addEventListener("change", (event) => {
     const el = event.target instanceof Element ? event.target : null;

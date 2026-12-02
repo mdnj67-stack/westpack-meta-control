@@ -72,9 +72,9 @@ Der er to slags links, og gruppen på modtagerlisten bestemmer, hvilken kunden f
 - **Gruppen "genkoeb"** (har bestilt igen): `https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=abc12345&g=2`
 
 Koden står efter `#`, og `&g=2` efter koden. Biblen godtager kun `&g=2` på en kunde i gruppen "genkoeb", og en kunde i
-"genkoeb" skal have det – ellers står linket tomt i biblen, så fejlen ses, før mailen går ud. Uden kode virker siden
+"genkoeb" skal have det – ellers afviser biblen hele uploaden, så fejlen ses, før mailen går ud. Uden kode virker siden
 også, men så er svaret anonymt. Modtagerlisten (uden e-mailadresser) lægges i biblen af det script, der bygger den;
-grupperne "send" og "genkoeb" får mailen, gruppen "kontrol" får den ikke. I biblen står svarprocenten for "send" og
+grupperne "send" og "genkoeb" får mailen. Første runde (2/12 2026) har ingen kontrolgruppe: ejeren valgte at sende til alle. En liste med gruppen "kontrol" ville vise den på sin egen linje som ikke mailet. I biblen står svarprocenten for "send" og
 "genkoeb" hver på sin linje.
 
 ## Sådan laver du siden

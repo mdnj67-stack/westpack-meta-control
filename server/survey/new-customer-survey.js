@@ -65,7 +65,8 @@ const TRACKS = [
 ];
 const TRACK_SET = new Set(TRACKS);
 // "send" got the mail (no second order yet); "genkoeb" got it too, as repeat buyers, with the repeat variant's link;
-// "kontrol" is the control group, kept out of the mailing so its second orders can be compared.
+// "kontrol" would be a control group kept out of the mailing. The first wave (2/12 2026) has none - the owner chose to
+// mail everyone - so results show a control-group line only when a list carries one.
 const GROUPS = new Set(["send", "genkoeb", "kontrol"]);
 const MAILED = new Set(["send", "genkoeb"]);
 // The two variants of the page, the group each is sent to, and how the app names them.
@@ -158,9 +159,11 @@ function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
   return { record };
 }
 
+// The e-mail check reads the whole value before it is cut to length: cut first, "mette@guld.dk" at the end of a long
+// company name would survive as "...mette@gul".
 function recipientText(value, max) {
-  const s = text(value, max);
-  return LOOKS_LIKE_EMAIL.test(s) ? "" : s;
+  const whole = text(value, 4000);
+  return LOOKS_LIKE_EMAIL.test(whole) ? "" : text(whole, max);
 }
 
 function sanitizeRecipient(r = {}) {
@@ -186,6 +189,8 @@ function sanitizeRecipient(r = {}) {
     store: STORE_MARKET[store] ? store : "",
     lang: LANG.test(String(r.lang || "")) ? String(r.lang) : "",
     foersteKoeb: DAY.test(String(r.foersteKoeb || "")) ? String(r.foersteKoeb) : "",
+    // a repeat buyer's second order, so their answer can be read against how soon they came back
+    andetKoeb: DAY.test(String(r.andetKoeb || "")) ? String(r.andetKoeb) : "",
     spor: TRACK_SET.has(r.spor) ? r.spor : "",
     foersteKoebKr: num(r.foersteKoebKr),
     gruppe,
@@ -235,7 +240,8 @@ function tally(target, r) {
 }
 
 /**
- * One answer per customer - the latest visit per token, else per visit. Gives the written answers (all three fields,
+ * One answer per customer - per token the latest visit that pressed Send, else the latest visit; without a token, per
+ * visit. Answers from staging or from outside the store (origin "staging"/"other") count as tests. Gives the written answers (all three fields,
  * with the customer they came from and the variant they were asked) and the count per option for both taps, overall,
  * by variant, by track (what the first order was) and by market, plus how many of each mailed group have answered -
  * "send" (no second order) and "genkoeb" (repeat buyers) each on their own line. Test answers are left out unless
@@ -249,7 +255,10 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     ? Object.assign({ responses: arg, recipients: maybeRecipients || [] }, maybeOptions || {})
     : arg || {};
   const byToken = new Map(recipients.map((r) => [r.token, r]));
-  const kept = responses.filter((r) => r && (includeTest || !r.test));
+  // Only the store's page (and the app) is a customer. Staging, and anything posted from elsewhere (a script, curl,
+  // another site - the endpoint is public), is kept but counted like a test answer: shown only with the tests.
+  const isTest = (r) => Boolean(r.test) || r.origin === "staging" || r.origin === "other";
+  const kept = responses.filter((r) => r && (includeTest || !isTest(r)));
   const visits = new Map();
   const loose = [];
   for (const r of kept) {
@@ -259,18 +268,32 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     if (String(r.at) > v.at) v.at = String(r.at);
     if (laterSave(r, v.r)) v.r = r;
   }
-  // a customer counts once across visits and devices: the visit that saved last
+  // A customer counts once across visits and devices: the latest visit that pressed Send, else the latest visit. The
+  // page keeps its answers per browser tab, so a second click on the mail link opens an empty form; a few letters typed
+  // there must not hide the answer the customer already sent. How many visits a code had is kept beside it.
   const sorted = [...visits.values(), ...loose].sort((a, b) => b.at.localeCompare(a.at)).map((x) => x.r);
-  const latest = [];
-  const seen = new Set();
+  const chosen = new Map();
+  const visitCount = new Map();
+  const unkeyed = [];
   for (const r of sorted) {
     const key = r.token ? `t:${r.token}` : r.sid ? `s:${r.sid}` : "";
-    if (key) {
-      if (seen.has(key)) continue;
-      seen.add(key);
-    }
+    if (!key) { unkeyed.push(r); continue; }
+    visitCount.set(key, (visitCount.get(key) || 0) + 1);
+    const cur = chosen.get(key);
+    if (!cur || (stepOf(cur) < SENT_STEP && stepOf(r) >= SENT_STEP)) chosen.set(key, r);
+  }
+  const keyOf = (r) => (r.token ? `t:${r.token}` : r.sid ? `s:${r.sid}` : "");
+  const picked = [...chosen.values(), ...unkeyed].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const latest = [];
+  for (const r of picked) {
     const recipient = r.token ? byToken.get(r.token) || null : null;
+    // the question 1 the customer's group should have been asked, against the one the page asked: a repeat buyer whose
+    // link lost "&g=2" on the way (a mail program, a forward) answered the non-returners' question
+    const expected = recipient ? VARIANTS.find((v) => v.group === recipient.gruppe) : null;
     latest.push(Object.assign({}, r, {
+      test: isTest(r),
+      visits: visitCount.get(keyOf(r)) || 1,
+      variantMismatch: Boolean(expected && expected.id !== variantOf(r)),
       since: String(r.since || ""),
       easier: String(r.easier || ""),
       use: String(r.use || ""),
@@ -351,7 +374,9 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       { id: "send", label: "No second order (Kom ikke igen)" },
       { id: "genkoeb", label: "Repeat buyers (Kom igen)" },
       { id: "kontrol", label: "Control group (not mailed)" },
-    ].map((g) => ({ ...g, recipients: recipients.filter((r) => r.gruppe === g.id).length, answered: fromGroup(g.id) })),
+    ].map((g) => ({ ...g, recipients: recipients.filter((r) => r.gruppe === g.id).length, answered: fromGroup(g.id) }))
+      // a control group only appears when the list has one (the first wave mailed everyone)
+      .filter((g) => g.id !== "kontrol" || g.recipients || g.answered),
     byTrack: trackIds.map((id) => groupRow(tracks, sentByTrack, (r) => r.track, id, id || "No track (no personal link)")),
     byMarket: marketIds.map((id) => groupRow(markets, sentByMarket, (r) => r.market, id, id || "Unknown market")),
     // the customers' own words, newest first: all three fields and both taps, with the customer they came from
@@ -369,6 +394,11 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       step: stepOf(r),
       store: r.store || "",
       lang: r.lang || "",
+      origin: r.origin || "",
+      // other visits on the same code (a second click on the link, a colleague on a forwarded mail) - this row is the
+      // latest that pressed Send, else the latest; the rest stay in the store
+      visits: r.visits,
+      variantMismatch: r.variantMismatch,
       firma: r.recipient?.firma || "",
       spor: r.track,
       marked: r.market,
@@ -389,6 +419,8 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       // the control group was never mailed: an answer from it means a link travelled, and is shown, never hidden
       fromControlGroup: fromGroup("kontrol"),
       anonymous: latest.filter((r) => !r.token).length,
+      // answers from a customer whose group should have seen the other question 1 (a link that lost or gained "&g=2")
+      variantMismatch: latest.filter((r) => r.variantMismatch).length,
       unknownToken: latest.filter((r) => r.token && !r.recipient).length,
       finished: latest.filter((r) => stepOf(r) >= SENT_STEP).length,
       written: latest.filter(wrote).length,

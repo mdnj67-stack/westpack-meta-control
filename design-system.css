@@ -7278,6 +7278,27 @@ body[data-workspace="signup"] .subnav-button.active .wp-nav-icon {
   min-width: 260px;
   max-width: 520px;
   white-space: pre-wrap;
+  /* an answer that is one long word (a pasted link) wraps inside its cell instead of running across the table */
+  overflow-wrap: anywhere;
+}
+
+/* The new-customer answers: three answer columns, so headers wrap and the columns are narrower than the lapsed table's,
+   which keeps all eight columns on a 1,440px screen. A zero draws no bar. */
+.survey-nc thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.survey-nc .survey-words {
+  min-width: 190px;
+}
+
+.survey-nc .survey-who {
+  min-width: 170px;
+}
+
+.survey-bar[style*="width:0%"] {
+  min-width: 0;
 }
 
 .survey-table .survey-last-order {
