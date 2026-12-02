@@ -1,6 +1,8 @@
-# Kundeundersøgelse – nye kunder, der ikke har bestilt igen (side i webshoppen)
+# Kundeundersøgelse – nye kunder, med og uden ordre nummer to (side i webshoppen)
 
-Et kort spørgeskema til kunder, der har lavet deres første ordre i webshoppen, men ikke en ordre nummer to. Det ligger
+Et kort spørgeskema til kunder, der har lavet deres første ordre i webshoppen, men ikke en ordre nummer to – og til ca.
+200 nye kunder, der **har** bestilt igen (gruppen "genkoeb"). De to grupper får samme side, men spørgsmål 1 lyder
+forskelligt (se "To varianter" nedenfor). Det ligger
 på **sin egen side i webshoppen** (en CMS-side), ligesom undersøgelsen til de stoppede kunder
 (`templates/customer-feedback-survey/`), og bruger samme maskineri: samme lager, samme rute og samme side i biblen.
 
@@ -14,6 +16,20 @@ blev afløst, før der var kommet rigtige svar.
    Over feltet: "Med dine egne ord."
 3. **Hvad bruger I emballagen til?**
    Over feltet: "Fortæl kort om jeres forretning."
+
+## To varianter: Kom ikke igen og Kom igen
+
+Man kan ikke spørge en kunde, der har bestilt igen, om de har haft brug for mere emballage. Derfor **bestemmer linket
+varianten**, og kun spørgsmål 1 (spørgsmål og hjælpetekst) skifter:
+
+| Variant | Link | Spørgsmål 1 | Over feltet |
+| --- | --- | --- | --- |
+| **Kom ikke igen** (gruppen "send") | `…#k=<kode>` | Har du haft brug for mere emballage siden din første ordre? | Fortæl gerne, hvor du har købt den, og hvorfor dér. |
+| **Kom igen** (gruppen "genkoeb") | `…#k=<kode>&g=2` | Hvad fik dig til at bestille hos os igen? | Med dine egne ord. |
+
+På engelsk: "What made you order from us again?" / "In your own words." Spørgsmål 2, 3 og de to tryk er ens. Svaret på
+spørgsmål 1 gemmes i samme felt for begge varianter, med varianten ved siden af, så alle svar på spørgsmål 1 står i én
+kolonne i biblen. Mangler `g`, eller står der noget andet end `g=2`, er det den første variant.
 
 Under overlinjen **"Og helt kort"** kommer to valgfrie tryk, ét valg hver. Trykker man på det valgte igen, fjernes valget.
 
@@ -44,14 +60,22 @@ ud fra butikken i adressen, så **den samme kode sættes ind på alle fire sider
 til engelsk – brug den, hvis en side skal være engelsk uanset adressen. Den laves af `sprog.js`: ret altid i
 `survey.html`, og kør `node templates/new-customer-survey/sprog.js` bagefter (en test fejler, hvis filen ikke passer).
 
-Svarene kan læses i biblen under **Klaviyo email → Customer survey → New customers**: de skrevne svar først, derefter
-de to tryk som søjler (samlet, pr. spor og pr. marked). Intet bliver skrevet til Klaviyo, Magento eller Navision.
+Svarene kan læses i biblen under **Klaviyo email → Customer survey → New customers**: de skrevne svar først med
+varianten i en kolonne ("Kom ikke igen" / "Kom igen"), derefter de to tryk som søjler (samlet, pr. variant, pr. spor og
+pr. marked). Intet bliver skrevet til Klaviyo, Magento eller Navision.
 
 ## Personlige links
 
-Hver kunde får et link som `https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=abc12345`. Koden står efter
-`#`. Uden kode virker siden også, men så er svaret anonymt. Modtagerlisten (uden e-mailadresser) lægges i biblen af det
-script, der bygger den; kun kunder i gruppen "send" får mailen, gruppen "kontrol" får den ikke.
+Der er to slags links, og gruppen på modtagerlisten bestemmer, hvilken kunden får:
+
+- **Gruppen "send"** (ingen ordre nummer to): `https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=abc12345`
+- **Gruppen "genkoeb"** (har bestilt igen): `https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=abc12345&g=2`
+
+Koden står efter `#`, og `&g=2` efter koden. Biblen godtager kun `&g=2` på en kunde i gruppen "genkoeb", og en kunde i
+"genkoeb" skal have det – ellers står linket tomt i biblen, så fejlen ses, før mailen går ud. Uden kode virker siden
+også, men så er svaret anonymt. Modtagerlisten (uden e-mailadresser) lægges i biblen af det script, der bygger den;
+grupperne "send" og "genkoeb" får mailen, gruppen "kontrol" får den ikke. I biblen står svarprocenten for "send" og
+"genkoeb" hver på sin linje.
 
 ## Sådan laver du siden
 
@@ -77,6 +101,8 @@ dertil, så den skal være præcis sådan. Ændr den ikke, når mailene er sendt
    - `https://www.westpack.com/gbp_uk_eng/new-customer-survey-2026#k=test` – engelsk tekst
    - `https://www.westpack.com/usd_us_eng/new-customer-survey-2026#k=test` og
      `https://www.westpack.com/eur_eu_eng/new-customer-survey-2026#k=test` – engelsk tekst
+   - `https://www.westpack.com/dkk_dk_den/new-customer-survey-2026#k=test&g=2` – varianten "Kom igen": spørgsmål 1 er
+     "Hvad fik dig til at bestille hos os igen?"
 
    I biblen ses testsvar med "Show test answers", men de tæller ikke med. Er et testsvar gemt som rigtigt, så tryk
    **Mark as test** ud for det.

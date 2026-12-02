@@ -10,9 +10,14 @@
  * svar"); the content is the owner's final one of 2026-12-02, set before any real answer had come in (the first
  * version's tap-lists and the second's two questions are gone).
  *
+ * It also goes to new customers who DID order a second time (the "genkoeb" group, about 200): their link carries
+ * `&g=2` after the code, and the page asks them question 1 differently ("Hvad fik dig til at bestille hos os igen?") -
+ * you cannot ask a repeat buyer whether they have needed more packaging. Everything else is the same, and their
+ * question 1 is kept in the same `since` field, with the variant beside it, so all question 1 answers sit in one column.
+ *
  * The page is a Magento CMS page holding templates/new-customer-survey/survey.html, URL key
  * `new-customer-survey-2026`, one page per store in DK, UK, US and EU, reached through a personal link
- * `…/new-customer-survey-2026#k=<token>`. It saves after each answer (`step` = the furthest question answered,
+ * `…/new-customer-survey-2026#k=<token>` (or `#k=<token>&g=2` for a repeat buyer). It saves after each answer (`step` = the furthest question answered,
  * SENT_STEP once the Send button went through), so one visit is many saves and counts once. The page never tells a
  * visitor that we know who they are; a token says which customer answered and nothing else, and the recipient list
  * that resolves it - with no e-mail addresses - lives only in this app's own store.
@@ -22,8 +27,9 @@ const { sanitizeMarkTest, isMarkedBy, greetingName } = require("./customer-surve
 const SURVEY_ID = "new-customer-2026";
 
 // The three written questions, in page order. Labels are for the app; the page carries its own wording per language.
+// Question 1 is asked differently of a repeat buyer (`labelRepeat`); the answer goes in the same field.
 const WRITTEN = [
-  { id: "since", key: "q1", label: "Needed more packaging since the first order, and where they bought it", max: 1500 },
+  { id: "since", key: "q1", label: "Needed more packaging since the first order, and where they bought it", labelRepeat: "What made them order again", max: 1500 },
   { id: "easier", key: "q2", label: "What would make it easier to order again", max: 1500 },
   { id: "use", key: "q3", label: "What they use the packaging for", max: 1500 },
 ];
@@ -58,8 +64,17 @@ const TRACKS = [
   "Andet",
 ];
 const TRACK_SET = new Set(TRACKS);
-// "send" got the mail; "kontrol" is the control group, kept out of the mailing so its second orders can be compared.
-const GROUPS = new Set(["send", "kontrol"]);
+// "send" got the mail (no second order yet); "genkoeb" got it too, as repeat buyers, with the repeat variant's link;
+// "kontrol" is the control group, kept out of the mailing so its second orders can be compared.
+const GROUPS = new Set(["send", "genkoeb", "kontrol"]);
+const MAILED = new Set(["send", "genkoeb"]);
+// The two variants of the page, the group each is sent to, and how the app names them.
+const VARIANTS = [
+  { id: "new", label: "Kom ikke igen", group: "send" },
+  { id: "repeat", label: "Kom igen", group: "genkoeb" },
+];
+const VARIANT_IDS = new Set(VARIANTS.map((v) => v.id));
+const variantOf = (r) => (r && r.variant === "repeat" ? "repeat" : "new");
 
 // The four stores the page is made in, and the market each one is - an answer without a personal link still knows its store.
 const STORE_MARKET = { dkk_dk_den: "DK", gbp_uk_eng: "UK", usd_us_eng: "US", eur_eu_eng: "EU" };
@@ -72,8 +87,9 @@ const LANG = /^[a-z]{2}(-[A-Za-z]{2})?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DEBITOR = /^[A-Za-z0-9-]{1,20}$/;
 const DEBITOR_SOURCES = new Set(["ordre", "navn"]);
-// The only link form the mail may carry: the page in one of its four stores, the customer's own code after "#".
-const LINK = /^https:\/\/www\.westpack\.com\/([a-z]{3}_[a-z]{2}_[a-z]{3})\/new-customer-survey-2026#k=([a-z0-9]{6,16})$/;
+// The only link forms the mail may carry: the page in one of its four stores, the customer's own code after "#", and
+// `&g=2` after it for a repeat buyer.
+const LINK = /^https:\/\/www\.westpack\.com\/([a-z]{3}_[a-z]{2}_[a-z]{3})\/new-customer-survey-2026#k=([a-z0-9]{6,16})(&g=2)?$/;
 // No e-mail address ever enters the app: a list field that holds one is left blank rather than stored.
 const LOOKS_LIKE_EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]{2,}/;
 // The first answer is saved when the first field is left, so this only has to catch a script, not a fast writer.
@@ -95,6 +111,7 @@ const hasWords = (s) => letters(s) >= MIN_LETTERS;
  * Returns { record } for an answer worth storing, { drop: reason } for one to swallow silently (a bot: the client still
  * gets a success, so it learns nothing), or { error } for a malformed request. An answer needs words in at least one
  * of the three written fields; the taps are optional, and an id outside a tap's list is an error, never dropped quietly.
+ * `variant` is "new" (also when missing) or "repeat"; anything else is an error.
  */
 function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Expected an object." };
@@ -109,6 +126,8 @@ function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
     if (typeof raw !== "string" || !OPTION_IDS.get(q.id).has(raw)) return { error: `Unknown answer to ${q.id}.` };
     picks[q.id] = raw;
   }
+  const variant = input.variant == null || input.variant === "" ? "new" : input.variant;
+  if (!VARIANT_IDS.has(variant)) return { error: "Unknown variant." };
   const written = Object.fromEntries(WRITTEN.map((w) => [w.id, text(input[w.id], w.max)]));
   if (!WRITTEN.some((w) => hasWords(written[w.id]))) return { error: "Expected an answer in the visitor's own words." };
 
@@ -129,6 +148,8 @@ function sanitizeSubmission(input = {}, { now = Date.now() } = {}) {
     test,
     store: STORE.test(String(input.store || "")) ? String(input.store) : "",
     lang: LANG.test(String(input.lang || "")) ? String(input.lang) : "",
+    // which question 1 the visitor was asked: "repeat" for a repeat buyer's link (#k=…&g=2), else "new"
+    variant,
     ...written,
     ...picks,
     // how far the person got: SENT_STEP = pressed Send; 1-5 = the furthest question answered before leaving
@@ -151,8 +172,10 @@ function sanitizeRecipient(r = {}) {
   const hasDebitor = DEBITOR.test(debitor);
   const link = String(r.link || "");
   const m = LINK.exec(link);
-  // the link must be the page in one of its stores and carry this customer's own code
-  const linkOk = Boolean(m && STORE_MARKET[m[1]] && m[2] === token);
+  const gruppe = GROUPS.has(r.gruppe) ? r.gruppe : "";
+  // the link must be the page in one of its stores and carry this customer's own code; a repeat buyer's link, and only
+  // a repeat buyer's, carries &g=2 - without it they would be asked whether they have needed more packaging
+  const linkOk = Boolean(m && STORE_MARKET[m[1]] && m[2] === token && Boolean(m[3]) === (gruppe === "genkoeb"));
   const store = String(r.store || "");
   return {
     token,
@@ -165,7 +188,7 @@ function sanitizeRecipient(r = {}) {
     foersteKoeb: DAY.test(String(r.foersteKoeb || "")) ? String(r.foersteKoeb) : "",
     spor: TRACK_SET.has(r.spor) ? r.spor : "",
     foersteKoebKr: num(r.foersteKoebKr),
-    gruppe: GROUPS.has(r.gruppe) ? r.gruppe : "",
+    gruppe,
     debitor: hasDebitor ? debitor : "",
     debitorKilde: hasDebitor && DEBITOR_SOURCES.has(r.debitorKilde) ? r.debitorKilde : "",
     link: linkOk ? link : "",
@@ -213,8 +236,10 @@ function tally(target, r) {
 
 /**
  * One answer per customer - the latest visit per token, else per visit. Gives the written answers (all three fields,
- * with the customer they came from) and the count per option for both taps, overall, by track (what the first order
- * was) and by market, plus how many of the customers sent the survey have answered. Test answers are left out unless asked for.
+ * with the customer they came from and the variant they were asked) and the count per option for both taps, overall,
+ * by variant, by track (what the first order was) and by market, plus how many of each mailed group have answered -
+ * "send" (no second order) and "genkoeb" (repeat buyers) each on their own line. Test answers are left out unless
+ * asked for.
  *
  * Called as summarize({ responses, recipients, includeTest }) like customer-survey.js; summarize(records, recipients)
  * works too.
@@ -249,6 +274,7 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       since: String(r.since || ""),
       easier: String(r.easier || ""),
       use: String(r.use || ""),
+      variant: variantOf(r),
       recipient,
       track: recipient?.spor || "",
       market: (recipient && marketOf(recipient)) || STORE_MARKET[r.store] || "",
@@ -258,6 +284,7 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
   const overall = emptyCounts();
   const tracks = new Map();
   const markets = new Map();
+  const variants = new Map();
   const group = (map, id) => {
     if (!map.has(id)) map.set(id, { id, answers: 0, questions: emptyCounts() });
     return map.get(id);
@@ -270,18 +297,24 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     const m = group(markets, r.market);
     m.answers++;
     tally(m.questions, r);
+    const v = group(variants, r.variant);
+    v.answers++;
+    tally(v.questions, r);
   }
 
   const sendGroup = recipients.filter((r) => r.gruppe === "send");
+  const mailed = recipients.filter((r) => MAILED.has(r.gruppe));
   const answeredTokens = new Set(latest.filter((r) => r.recipient).map((r) => r.token));
+  const fromGroup = (g) => latest.filter((r) => r.recipient && r.recipient.gruppe === g).length;
+  // per track and market, "sent" is everyone mailed (both variants); per variant, the group that variant goes to
   const sentBy = (pick) => {
     const out = new Map();
-    for (const r of sendGroup) out.set(pick(r), (out.get(pick(r)) || 0) + 1);
+    for (const r of mailed) out.set(pick(r), (out.get(pick(r)) || 0) + 1);
     return out;
   };
   const sentByTrack = sentBy((r) => r.spor || "");
   const sentByMarket = sentBy(marketOf);
-  const answeredFromSend = (pick, id) => latest.filter((r) => r.recipient && r.recipient.gruppe === "send" && pick(r) === id).length;
+  const answeredFromSend = (pick, id) => latest.filter((r) => r.recipient && MAILED.has(r.recipient.gruppe) && pick(r) === id).length;
 
   const trackIds = [...TRACKS, ""].filter((id) => tracks.has(id) || sentByTrack.has(id));
   const marketIds = [...new Set([...MARKET_ORDER, ...[...markets.keys(), ...sentByMarket.keys()].filter((m) => m).sort(), ""])]
@@ -294,7 +327,8 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
 
   return {
     survey: SURVEY_ID,
-    writtenQuestions: WRITTEN.map((w) => ({ id: w.id, key: w.key, label: w.label, answered: latest.filter((r) => hasWords(r[w.id])).length })),
+    variants: VARIANTS.map((v) => ({ id: v.id, label: v.label, group: v.group })),
+    writtenQuestions: WRITTEN.map((w) => ({ id: w.id, key: w.key, label: w.label, labelRepeat: w.labelRepeat || w.label, answered: latest.filter((r) => hasWords(r[w.id])).length })),
     questions: QUESTIONS.map((q) => ({
       id: q.id,
       key: q.key,
@@ -303,6 +337,21 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       answered: overall[q.id].answered,
       options: q.options.map((o) => ({ id: o.id, label: o.label, count: overall[q.id].counts[o.id] })),
     })),
+    // the tap counts and the written answers split by the variant asked; sent/answered by the variant's own group
+    byVariant: VARIANTS.map((v) => {
+      const g = variants.get(v.id) || { answers: 0, questions: emptyCounts() };
+      const sent = recipients.filter((r) => r.gruppe === v.group).length;
+      return {
+        id: v.id, label: v.label, group: v.group, sent, answeredFromSent: fromGroup(v.group), answers: g.answers, questions: g.questions,
+        written: Object.fromEntries(WRITTEN.map((w) => [w.id, latest.filter((r) => r.variant === v.id && hasWords(r[w.id])).length])),
+      };
+    }),
+    // answered against sent for each group on the list, each its own line
+    groups: [
+      { id: "send", label: "No second order (Kom ikke igen)" },
+      { id: "genkoeb", label: "Repeat buyers (Kom igen)" },
+      { id: "kontrol", label: "Control group (not mailed)" },
+    ].map((g) => ({ ...g, recipients: recipients.filter((r) => r.gruppe === g.id).length, answered: fromGroup(g.id) })),
     byTrack: trackIds.map((id) => groupRow(tracks, sentByTrack, (r) => r.track, id, id || "No track (no personal link)")),
     byMarket: marketIds.map((id) => groupRow(markets, sentByMarket, (r) => r.market, id, id || "Unknown market")),
     // the customers' own words, newest first: all three fields and both taps, with the customer they came from
@@ -314,6 +363,7 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
       since: r.since,
       easier: r.easier,
       use: r.use,
+      variant: r.variant,
       lasts: r.lasts || "",
       find: r.find || "",
       step: stepOf(r),
@@ -328,12 +378,16 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
     totals: {
       recipients: recipients.length,
       sendGroup: sendGroup.length,
+      genkoebGroup: recipients.filter((r) => r.gruppe === "genkoeb").length,
+      mailed: mailed.length,
       controlGroup: recipients.filter((r) => r.gruppe === "kontrol").length,
       answers: latest.length,
       fromRecipients: answeredTokens.size,
-      fromSendGroup: latest.filter((r) => r.recipient && r.recipient.gruppe === "send").length,
+      fromSendGroup: fromGroup("send"),
+      fromGenkoebGroup: fromGroup("genkoeb"),
+      fromMailed: latest.filter((r) => r.recipient && MAILED.has(r.recipient.gruppe)).length,
       // the control group was never mailed: an answer from it means a link travelled, and is shown, never hidden
-      fromControlGroup: latest.filter((r) => r.recipient && r.recipient.gruppe === "kontrol").length,
+      fromControlGroup: fromGroup("kontrol"),
       anonymous: latest.filter((r) => !r.token).length,
       unknownToken: latest.filter((r) => r.token && !r.recipient).length,
       finished: latest.filter((r) => stepOf(r) >= SENT_STEP).length,
@@ -344,7 +398,7 @@ function summarize(arg = {}, maybeRecipients, maybeOptions) {
 }
 
 module.exports = {
-  SURVEY_ID, WRITTEN, QUESTIONS, SENT_STEP, MIN_LETTERS, TRACKS, STORE_MARKET, MIN_FILL_MS,
+  SURVEY_ID, WRITTEN, QUESTIONS, VARIANTS, SENT_STEP, MIN_LETTERS, TRACKS, STORE_MARKET, MIN_FILL_MS,
   sanitizeSubmission, sanitizeRecipients, summarize,
   // the same rules as the lapsed survey: marking a test answer, and the name a token belongs to (`who`)
   sanitizeMarkTest, isMarkedBy, greetingName,

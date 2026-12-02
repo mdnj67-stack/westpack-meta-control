@@ -1,7 +1,8 @@
 // The new-customer survey: customers with a first webshop order and no second one (server/survey/new-customer-survey.js,
 // templates/new-customer-survey/survey.html, api/survey.js with survey=new-customer-2026, the "New customers" switch in
 // src/customer-survey.js). The owner's final content of 2026-12-02: three questions in the customer's own words and two
-// optional taps - "det giver så ærlige og komplette svar".
+// optional taps - "det giver så ærlige og komplette svar". The same page goes to ~200 repeat buyers ("genkoeb"), whose
+// link carries &g=2 and who are asked question 1 differently.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -27,6 +28,7 @@ test("a valid answer keeps only known fields", () => {
     [record.token, record.sid, record.seq, record.store, record.lang, record.since, record.easier, record.use, record.lasts, record.find, record.step],
     ["ab12cd34", "visit0001aa", 3, "dkk_dk_den", "da", "Ja, hos en lokal leverandør", "En genbestillingsknap", "Vi er guldsmed med egen butik", "3_6m", "google", 6],
   );
+  assert.equal(record.variant, "new", "no variant sent is the first variant");
   // the earlier versions' lists are gone, and nothing else a client sends is kept
   for (const key of ["evil", "email", "reason", "need", "why_elsewhere"]) assert.equal(record[key], undefined, key);
 });
@@ -346,7 +348,7 @@ test("the block posts to the survey route as the new-customer survey, as a simpl
   assert.equal(survey.SENT_STEP, 6);
   // progress is saved after each answer, with the step, the visit and the save's number - and only once there are words
   assert.match(html, /saveSoon\(\);/);
-  assert.match(html, /\{ k: token, sid: sid, seq: seq, store: store, lang: L, since: S\.since, easier: S\.easier, use: S\.use, lasts: S\.lasts, find: S\.find, step: step, hp: q\("input\[name=hp\]"\)\.value, ms: Date\.now\(\) - started \}/);
+  assert.match(html, /\{ k: token, sid: sid, seq: seq, store: store, lang: L, variant: variant, since: S\.since, easier: S\.easier, use: S\.use, lasts: S\.lasts, find: S\.find, step: step, hp: q\("input\[name=hp\]"\)\.value, ms: Date\.now\(\) - started \}/);
   assert.match(html, /if \(!window\.fetch \|\| !wrote\(\)\) return Promise\.reject/);
   assert.match(html, /var MIN_LETTERS = 3;/);
   assert.equal(survey.MIN_LETTERS, 3);
@@ -390,6 +392,8 @@ test("both languages carry every string, word for word as approved", () => {
     intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. Tre korte spørgsmål, med dine egne ord.",
     q1: "Har du haft brug for mere emballage siden din første ordre?",
     hint1: "Fortæl gerne, hvor du har købt den, og hvorfor dér.",
+    q1_repeat: "Hvad fik dig til at bestille hos os igen?",
+    hint1_repeat: "Med dine egne ord.",
     q2: "Hvad ville gøre det lettere for dig at bestille hos os igen?",
     hint2: "Med dine egne ord.",
     q3: "Hvad bruger I emballagen til?",
@@ -416,6 +420,8 @@ test("both languages carry every string, word for word as approved", () => {
     intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Three short questions, in your own words.",
     q1: "Have you needed more packaging since your first order?",
     hint1: "Tell us where you bought it, and why there.",
+    q1_repeat: "What made you order from us again?",
+    hint1_repeat: "In your own words.",
     q2: "What would make it easier for you to order from us again?",
     hint2: "In your own words.",
     q3: "What do you use the packaging for?",
@@ -527,8 +533,115 @@ test("biblen's survey view: the written answers first, both taps' bars after, a 
   assert.match(view, /<td>\$\{ncPicks\(w\)/, "both picks beside the words");
   assert.match(view, /const NEW_SENT_STEP = 6;/);
   assert.match(view, /`Q3 \$\{ncWrittenLabel\("use"\)\}`, \.\.\.qs\.map\(/, "the CSV carries all three written answers and both taps");
-  assert.match(view, /\["all", "Overall"\], \["track", "By track"\], \["market", "By market"\]/);
+  assert.match(view, /\["all", "Overall"\], \["variant", "By variant"\], \["track", "By track"\], \["market", "By market"\]/);
+  // the variant beside the words, in the bars' split and in the CSV; each mailed group's response rate on its own line
+  assert.match(view, /<th>Answered<\/th><th>Customer<\/th><th>Variant<\/th>/);
+  assert.match(view, /escapeHtml\(ncVariantLabel\(w\.variant\)\)/);
+  assert.match(view, /split === "variant" \? d\.byVariant/);
+  assert.match(view, /"Contact", "Variant", "Track"/);
+  assert.match(view, /t\.fromGenkoebGroup\}<\/strong> of the \$\{KR\.format\(t\.genkoebGroup\)\} repeat buyers have answered/);
   // nothing in the view writes but the test marking: the only POST is mark_test
   assert.deepEqual(view.match(/method: "POST"/g), ['method: "POST"']);
   assert.equal(/action=(recipients|delete_test|import_mail|import_delivery)/.test(view), false);
+});
+
+test("the variant: a repeat buyer's link (#k=…&g=2) asks question 1 differently; anything else is the first variant", () => {
+  const html = readBlock();
+  // run the block's own reading of the hash
+  const src = html.match(/var variant = \(function \(\) \{[\s\S]*?\}\)\(\);/)[0];
+  const read = (hash, kept = {}) => {
+    const mem = { get: (k) => kept[k] || "", set: (k, v) => { kept[k] = v; } };
+    return new Function("location", "mem", `${src} return variant;`)({ hash }, mem);
+  };
+  assert.equal(read("#k=ab12cd34&g=2"), "repeat");
+  assert.equal(read("#k=test&g=2"), "repeat", "a test of the repeat variant");
+  assert.equal(read("#g=2&k=test"), "repeat");
+  for (const hash of ["#k=ab12cd34", "#k=ab12cd34&g=1", "#k=ab12cd34&g=20", "#k=ab12cd34&g=x", "#k=test", ""]) assert.equal(read(hash), "new", hash);
+  // kept for the visit like the code: a reload without the hash asks the same question, a new link sets it again
+  const kept = {};
+  assert.equal(read("#k=ab12cd34&g=2", kept), "repeat");
+  assert.equal(read("", kept), "repeat");
+  assert.equal(read("#k=ab12cd34", kept), "new");
+  // only question 1 and its hint have a repeat twin, and the twin is read for a repeat buyer
+  const STR = strOf(html);
+  for (const t of Object.values(STR)) assert.deepEqual(Object.keys(t).filter((k) => k.endsWith("_repeat")).sort(), ["hint1_repeat", "q1_repeat"]);
+  assert.match(html, /var text = variant === "repeat" && typeof T\[key \+ "_repeat"\] === "string" \? T\[key \+ "_repeat"\] : T\[key\];/);
+  // the markup before the script runs is the first variant
+  assert.ok(html.includes(`<span data-t="q1">${STR.da.q1}</span>`));
+  // and the variant goes with every save
+  assert.match(html, /lang: L, variant: variant, since:/);
+});
+
+test("the sanitiser takes only the two variants, and keeps question 1 in the same field for both", () => {
+  const repeat = survey.sanitizeSubmission(ok({ variant: "repeat", since: "Hurtig levering og god service" })).record;
+  assert.deepEqual([repeat.variant, repeat.since], ["repeat", "Hurtig levering og god service"]);
+  assert.equal(survey.sanitizeSubmission(ok({ variant: "new" })).record.variant, "new");
+  assert.equal(survey.sanitizeSubmission(ok({ variant: "" })).record.variant, "new");
+  assert.equal(survey.sanitizeSubmission(ok({ variant: null })).record.variant, "new");
+  for (const variant of ["Repeat", "genkoeb", "2", 2, ["repeat"]]) assert.ok(survey.sanitizeSubmission(ok({ variant })).error, JSON.stringify(variant));
+  assert.deepEqual(survey.VARIANTS.map((v) => [v.id, v.label, v.group]), [["new", "Kom ikke igen", "send"], ["repeat", "Kom igen", "genkoeb"]]);
+});
+
+test("the recipient list: a repeat buyer is in 'genkoeb', and &g=2 belongs on their link and only theirs", () => {
+  const link = (token, g) => `https://www.westpack.com/gbp_uk_eng/new-customer-survey-2026#k=${token}${g ? "&g=2" : ""}`;
+  const { recipients } = survey.sanitizeRecipients([
+    { token: "aaaa1111", gruppe: "genkoeb", link: link("aaaa1111", true) },
+    { token: "bbbb2222", gruppe: "genkoeb", link: link("bbbb2222", false) },
+    { token: "cccc3333", gruppe: "send", link: link("cccc3333", true) },
+    { token: "dddd4444", gruppe: "send", link: link("dddd4444", false) },
+    { token: "eeee5555", gruppe: "kontrol", link: link("eeee5555", true) },
+    { token: "ffff6666", gruppe: "genkoeb", link: `${link("ffff6666", false)}&g=3` },
+    { token: "abab1212", gruppe: "genkoeb", link: link("abab1212", true).replace("&g=2", "&g=2&x=1") },
+  ]);
+  assert.deepEqual(recipients.map((r) => [r.gruppe, Boolean(r.link)]), [
+    ["genkoeb", true],
+    ["genkoeb", false],
+    ["send", false],
+    ["send", true],
+    ["kontrol", false],
+    ["genkoeb", false],
+    ["genkoeb", false],
+  ]);
+  assert.equal(recipients[0].link, link("aaaa1111", true));
+});
+
+test("summarize splits by variant: written answers, tap counts, and answered against sent for each group", () => {
+  const recipients = [
+    { token: "aaaa1111", firma: "New A", gruppe: "send", marked: "DK", spor: "Andet" },
+    { token: "bbbb2222", firma: "New B", gruppe: "send", marked: "DK", spor: "Andet" },
+    { token: "cccc3333", firma: "Repeat C", gruppe: "genkoeb", marked: "UK", spor: "Andet" },
+    { token: "dddd4444", firma: "Repeat D", gruppe: "genkoeb", marked: "UK", spor: "Andet" },
+    { token: "eeee5555", firma: "Repeat E", gruppe: "genkoeb", marked: "UK", spor: "Andet" },
+    { token: "ffff6666", firma: "Control F", gruppe: "kontrol", marked: "DK" },
+  ];
+  const responses = [
+    { token: "aaaa1111", sid: "visita0001", seq: 1, at: "2026-12-02T09:00:00Z", variant: "new", since: "Ikke endnu", find: "google", step: 6 },
+    { token: "cccc3333", sid: "visitc0001", seq: 1, at: "2026-12-02T10:00:00Z", variant: "repeat", since: "God service", lasts: "lt3m", find: "direct", step: 6 },
+    { token: "dddd4444", sid: "visitd0001", seq: 1, at: "2026-12-02T11:00:00Z", variant: "repeat", easier: "Genbestil-knap", find: "direct", step: 6 },
+    // saved before variants existed: the first variant
+    { token: null, sid: "visitold001", at: "2026-12-02T08:00:00Z", since: "Fint nok", step: 6, store: "dkk_dk_den" },
+  ];
+  const s = survey.summarize({ responses, recipients });
+  // the written answers carry their variant; question 1 sits in one field for both
+  assert.deepEqual(s.written.map((w) => [w.firma, w.variant, w.since]), [
+    ["Repeat D", "repeat", ""],
+    ["Repeat C", "repeat", "God service"],
+    ["New A", "new", "Ikke endnu"],
+    ["", "new", "Fint nok"],
+  ]);
+  assert.deepEqual(s.variants.map((v) => v.label), ["Kom ikke igen", "Kom igen"]);
+  const q1 = s.writtenQuestions.find((w) => w.id === "since");
+  assert.notEqual(q1.labelRepeat, q1.label, "the app names both wordings of question 1");
+  // tap counts and answered against sent, per variant
+  const v = (id) => s.byVariant.find((x) => x.id === id);
+  assert.deepEqual([v("new").sent, v("new").answeredFromSent, v("new").answers, v("new").questions.find.counts.google, v("new").written.since], [2, 1, 2, 1, 2]);
+  assert.deepEqual([v("repeat").sent, v("repeat").answeredFromSent, v("repeat").answers, v("repeat").questions.find.counts.direct, v("repeat").questions.lasts.counts.lt3m, v("repeat").written.easier], [3, 2, 2, 2, 1, 1]);
+  // each group's response rate on its own line; the control group is not mailed
+  assert.deepEqual(s.groups.map((g) => [g.id, g.recipients, g.answered]), [["send", 2, 1], ["genkoeb", 3, 2], ["kontrol", 1, 0]]);
+  assert.deepEqual(
+    [s.totals.sendGroup, s.totals.fromSendGroup, s.totals.genkoebGroup, s.totals.fromGenkoebGroup, s.totals.mailed, s.totals.fromMailed],
+    [2, 1, 3, 2, 5, 3],
+  );
+  // per track and market, "sent" counts everyone mailed, both variants
+  assert.deepEqual(s.byMarket.map((g) => [g.id, g.sent, g.answeredFromSent]), [["DK", 2, 1], ["UK", 3, 2]]);
 });

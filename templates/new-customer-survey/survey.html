@@ -129,6 +129,8 @@ h1.page-title{display:none!important}
       intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. Tre korte spørgsmål, med dine egne ord.",
       q1: "Har du haft brug for mere emballage siden din første ordre?",
       hint1: "Fortæl gerne, hvor du har købt den, og hvorfor dér.",
+      q1_repeat: "Hvad fik dig til at bestille hos os igen?",
+      hint1_repeat: "Med dine egne ord.",
       q2: "Hvad ville gøre det lettere for dig at bestille hos os igen?",
       hint2: "Med dine egne ord.",
       q3: "Hvad bruger I emballagen til?",
@@ -155,6 +157,8 @@ h1.page-title{display:none!important}
       intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Three short questions, in your own words.",
       q1: "Have you needed more packaging since your first order?",
       hint1: "Tell us where you bought it, and why there.",
+      q1_repeat: "What made you order from us again?",
+      hint1_repeat: "In your own words.",
       q2: "What would make it easier for you to order from us again?",
       hint2: "In your own words.",
       q3: "What do you use the packaging for?",
@@ -208,6 +212,14 @@ h1.page-title{display:none!important}
     if (m) { mem.set("wpnc-k", m[1].toLowerCase()); return m[1].toLowerCase(); }
     return mem.get("wpnc-k");
   })();
+  // Which question 1 to ask. A repeat buyer's link carries &g=2 after the code (#k=<code>&g=2; #k=test&g=2 to test it):
+  // you cannot ask someone who has ordered again whether they have needed more packaging. Anything else is the first
+  // variant. Kept for the visit like the code, so a reload asks the same question.
+  var variant = (function () {
+    var h = location.hash || "";
+    if (/(?:^|[#&])(?:k|g)=/i.test(h)) { var v = /(?:^|[#&])g=2(?![0-9a-z])/i.test(h) ? "repeat" : "new"; mem.set("wpnc-v", v); return v; }
+    return mem.get("wpnc-v") === "repeat" ? "repeat" : "new";
+  })();
   var sid = mem.get("wpnc-sid");
   if (!/^[a-z0-9]{8,24}$/.test(sid)) {
     var abc = "abcdefghijklmnopqrstuvwxyz0123456789", b = new Uint8Array(16);
@@ -239,7 +251,12 @@ h1.page-title{display:none!important}
     });
   });
 
-  qa("[data-t]").forEach(function (el) { var key = el.getAttribute("data-t"); if (typeof T[key] === "string") el.textContent = T[key]; });
+  // a string with a _repeat twin (question 1 and its hint) reads the twin for a repeat buyer
+  qa("[data-t]").forEach(function (el) {
+    var key = el.getAttribute("data-t");
+    var text = variant === "repeat" && typeof T[key + "_repeat"] === "string" ? T[key + "_repeat"] : T[key];
+    if (typeof text === "string") el.textContent = text;
+  });
   var fields = {};
   WRITTEN.forEach(function (id) { fields[id] = q('textarea[name="' + id + '"]'); });
   var btn = q("[data-send]");
@@ -269,7 +286,7 @@ h1.page-title{display:none!important}
   }
   function payload(step) {
     seq++; mem.set("wpnc-seq", String(seq));
-    return { k: token, sid: sid, seq: seq, store: store, lang: L, since: S.since, easier: S.easier, use: S.use, lasts: S.lasts, find: S.find, step: step, hp: q("input[name=hp]").value, ms: Date.now() - started };
+    return { k: token, sid: sid, seq: seq, store: store, lang: L, variant: variant, since: S.since, easier: S.easier, use: S.use, lasts: S.lasts, find: S.find, step: step, hp: q("input[name=hp]").value, ms: Date.now() - started };
   }
   // Nothing is saved until there are words: an answer without them is not one the server keeps
   function save(step) {
