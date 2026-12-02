@@ -2037,8 +2037,9 @@ repeat buyers. It was drawn 70/30 send/control, but the same day the owner chose
 have kontrolgruppen med, altså at vi sender til dem"): the purpose is the answers, so this round measures no effect on
 repurchase. `merge-kontrol.js` gave the 274 links and one random order (`send-alle.csv`); `send.csv`/`kontrol.csv`/
 `assignment.json` keep the original draw. A real holdout belongs in automation 2.0. Greetings the name rules get wrong
-(surname first, a company in the name fields) are fixed by hand in `navne-rettelser.json`. The mail is plain text without
-a logo, to stay a service mail.
+(surname first, a company in the name fields) are fixed by hand in `navne-rettelser.json`. The mail is HTML with Martin's
+signature and logo like the lapsed survey's (the user, 2/12: "der mangler mail signaturen"); in plain text Microsoft Safe
+Links showed the whole rewritten address.
 
 ## Agent workflow for this subsystem
 
