@@ -388,8 +388,8 @@ test("both languages carry every string, word for word as approved", () => {
   assert.deepEqual(STR.da, {
     h1: "Vi vil gerne høre fra dig",
     intro: "Tak, fordi du handlede hos Westpack. Vi vil gerne gøre det lettere at handle hos os næste gang, og de bedste svar kommer fra dig. Tre korte spørgsmål, med dine egne ord.",
-    q1: "Har du haft brug for mere emballage siden din første ordre – og hvor har du i så fald købt den?",
-    hint1: "Skriv frit. Én sætning er nok.",
+    q1: "Har du haft brug for mere emballage siden din første ordre?",
+    hint1: "Fortæl gerne, hvor du har købt den, og hvorfor dér.",
     q2: "Hvad ville gøre det lettere for dig at bestille hos os igen?",
     hint2: "Med dine egne ord.",
     q3: "Hvad bruger I emballagen til?",
@@ -414,8 +414,8 @@ test("both languages carry every string, word for word as approved", () => {
   assert.deepEqual(STR.en, {
     h1: "We'd love to hear from you",
     intro: "Thank you for ordering from Westpack. We want to make your next order easier, and the best answers come from you. Three short questions, in your own words.",
-    q1: "Have you needed more packaging since your first order – and if so, where did you buy it?",
-    hint1: "Write freely. One sentence is enough.",
+    q1: "Have you needed more packaging since your first order?",
+    hint1: "Tell us where you bought it, and why there.",
     q2: "What would make it easier for you to order from us again?",
     hint2: "In your own words.",
     q3: "What do you use the packaging for?",

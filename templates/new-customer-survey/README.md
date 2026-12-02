@@ -8,8 +8,8 @@ på **sin egen side i webshoppen** (en CMS-side), ligesom undersøgelsen til de 
 komplette svar". Indholdet er ejerens endelige fra 2/12; de to første udgaver (svarmuligheder, så to skrevne spørgsmål)
 blev afløst, før der var kommet rigtige svar.
 
-1. **Har du haft brug for mere emballage siden din første ordre – og hvor har du i så fald købt den?**
-   Over feltet: "Skriv frit. Én sætning er nok."
+1. **Har du haft brug for mere emballage siden din første ordre?**
+   Over feltet: "Fortæl gerne, hvor du har købt den, og hvorfor dér."
 2. **Hvad ville gøre det lettere for dig at bestille hos os igen?**
    Over feltet: "Med dine egne ord."
 3. **Hvad bruger I emballagen til?**
