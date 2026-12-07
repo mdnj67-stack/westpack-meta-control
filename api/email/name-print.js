@@ -10,6 +10,8 @@
  * Public on purpose - an email's image cannot carry a session - and cached for a year at the edge, so one name on one
  * lid is drawn once. It never fails as a broken image: anything that goes wrong answers the lid without a name.
  *
+ * num=<figure> prints a number instead (W52 Westpack Wrapped: the reader's own year, e.g. num=1.110), see cleanNumber.
+ *
  * GET ?action=coverage&country=DK (logged in) - how many of a market's newsletter profiles have a company name and a
  * first name to print, counted and never listed. Read-only.
  */
@@ -63,7 +65,17 @@ function fromBase64(value) {
   return text.replace(/&amp;/g, "&").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, "\"");
 }
 
+// num= prints a figure instead of a name (W52 Westpack Wrapped prints each reader's own year on a lid): digits with
+// the separators the 18 stores' languages group and mark them with, at most 14 characters. cleanName would refuse
+// it - a name needs two letters - so it is checked here and printed as it stands.
+function cleanNumber(value) {
+  const s = String(value || "").replace(/[   ]/g, " ").replace(/\s+/g, " ").trim();
+  return s.length <= 14 && /\d/.test(s) && /^[0-9 .,'%/+\-–]+$/.test(s) ? s : "";
+}
+
 function chooseName(q) {
+  const figure = cleanNumber(q.num);
+  if (figure) return figure;
   const plain = cleanName(q.n);
   if (plain) return plain;
   const org = cleanName(fromBase64(q.o));
@@ -142,4 +154,4 @@ module.exports = async function handler(req, res) {
   res.end(result.jpeg);
 };
 
-module.exports.__internals = { readQuery, fromBase64, chooseName };
+module.exports.__internals = { readQuery, fromBase64, chooseName, cleanNumber };

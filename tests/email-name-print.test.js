@@ -26,6 +26,20 @@ test("what is not a name prints nothing, so the next choice is used", () => {
   assert.equal(chooseName(readQuery(`/x?o=&f=&s=${b64("https://www.westpack.com/dkk_dk_den/")}`)), "Dit navn");
 });
 
+test("num= prints a figure in every store's grouping, and anything else falls back to the name", () => {
+  const { cleanNumber } = handler.__internals;
+  for (const [sent, printed] of [["1.110", "1.110"], ["1,110", "1,110"], ["1%E2%80%AF110", "1 110"], ["28%20M", ""], ["100%20%25", "100 %"], ["2%20%2F%205", "2 / 5"], ["17%20151%20540", "17 151 540"]]) {
+    assert.equal(cleanNumber(readQuery(`/x?num=${sent}`).num), printed, sent);
+  }
+  assert.equal(chooseName(readQuery("/x?num=1.110&o=" + b64("Ærø Smykker"))), "1.110");
+  // no digit, too long, or letters: not a figure - the name decides, as before
+  assert.equal(chooseName(readQuery("/x?num=abc&o=" + b64("Ærø Smykker"))), "Ærø Smykker");
+  assert.equal(chooseName(readQuery("/x?num=123456789012345&o=" + b64("Ærø Smykker"))), "Ærø Smykker");
+  const r = renderNamePrint({ name: chooseName(readQuery("/x?num=6.240")), scene: "seville", width: 300 });
+  assert.equal(r.jpeg[0], 0xff);
+  assert.equal(r.name.replace(/\s/g, ""), "6.240");
+});
+
 test("base64 with + and / survives the query string, which URLSearchParams would not", () => {
   const name = "Ærø Smykker & Ure";
   const encoded = b64(name);
