@@ -7,6 +7,7 @@ const { collectWestpackProductFeedUrlMismatches, collectWestpackSnippetUrlMismat
 const { createTemplateVariant } = require("../../server/lib/klaviyo-template-create");
 const { stripNullCharactersDeep } = require("../../server/lib/model-json");
 const { CAMPAIGN_REVISION, createCampaignDraft, renderTemplate } = require("../../server/klaviyo/campaign-draft");
+const { deleteTemplate, updateTemplateDefinition } = require("../../server/klaviyo/template-maintenance");
 const TEMPLATE_API_REVISION = "2026-04-15";
 const KLAVIYO_REQUEST_TIMEOUT_MS = 15000;
 
@@ -142,6 +143,43 @@ module.exports = async function handler(req, res) {
     const body = await readJsonBody(req);
     const dryRun = Boolean(body?.dryRun);
     const mode = String(body?.mode || "").trim();
+
+    // Housekeeping on one template, named exactly as it is in Klaviyo (server/klaviyo/template-maintenance.js): delete a
+    // stray one, or put a new definition into a drag-and-drop template in place. A campaign keeps its own copy either way.
+    if (mode === "template_delete" || mode === "template_update_definition") {
+      const country = String(body?.country || "").trim().toUpperCase();
+      const market = parseMarkets(config.klaviyoMarketsJson).find((item) => String(item?.country || "").trim().toUpperCase() === country);
+      if (!market?.privateKey) {
+        sendJson(res, 404, { error: `No Klaviyo private key configured for ${country}.` });
+        return;
+      }
+      const headers = buildHeaders(String(market.privateKey).trim(), TEMPLATE_API_REVISION);
+      const args = { klaviyoRequest, headers, templateId: body?.templateId, expectName: body?.expectName, dryRun };
+      let result;
+      try {
+        result = mode === "template_delete"
+          ? await deleteTemplate(args)
+          : await updateTemplateDefinition({ ...args, definition: body?.definition });
+      } catch (error) {
+        if (error.code) {
+          sendJson(res, error.code === "name_mismatch" ? 409 : 400, { error: error.message, code: error.code });
+          return;
+        }
+        throw error;
+      }
+      if (!dryRun) {
+        await recordAuditEvent(mode === "template_delete" ? "klaviyo_template_deleted" : "klaviyo_draft_updated", {
+          campaignKey: body?.campaignKey || "",
+          campaignTitle: body?.campaignTitle || result.name,
+          operator: body?.operator || "",
+          reference: result.templateId,
+          target: country,
+          dryRun
+        });
+      }
+      sendJson(res, 200, { ok: true, country, mode, ...result });
+      return;
+    }
 
     // A draft campaign with the given subject and template, its audiences, sender and tracking copied from a
     // campaign already set up in the same account. Never sent or scheduled - the operator does that in Klaviyo.

@@ -274,5 +274,6 @@ async function createTemplateVariant({
 }
 
 module.exports = {
-  createTemplateVariant
+  createTemplateVariant,
+  sanitizeDefinitionForUpdate
 };
