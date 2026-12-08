@@ -1787,7 +1787,13 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   real store. **The tag goes into Magento, not Tag Manager** (the user, 2026-10-30: "er træt af det er tag
   manager"): one line in Content → Design → Configuration → Global → HTML Head → Scripts and Style Sheets, then
   flush the cache. It was tested placed at the top of `<head>` in the real stores' HTML, before `<body>` exists
-  (the runtime waits for DOMContentLoaded); the stores' CSP is report-only. GTM-5QRXWTJ, which all 18 stores also
+  (the runtime waits for DOMContentLoaded); the stores' CSP is report-only. **`<body>` works as well** (2026-12-08,
+  asked as "kan den kører i magento body i stedet for head"): with `<body>` already there it boots at once, and the
+  real DK page with the tag moved to the end and to the start of `<body>` opened Logo studio on desktop and iPhone as
+  before, with no errors (`tmp/playwright-runner/signup-body-tag-check.js`). Control's store check and
+  `tools/signup/store-check.js --installed` look for the tag anywhere in the page, so body counts as installed. A
+  second copy of the tag stops itself (`window.WestpackSignup.version`), so head and body both, while moving, is
+  harmless. GTM-5QRXWTJ, which all 18 stores also
   load, is the fallback - never both. Launch is
   `LIVE = true` + deploy and `node tools/signup/go-live.js unpublish --apply` in the same minutes (it touches only
   forms named "… - Popup - The Insert …" and records them for `republish --apply`); the embeds and the "Always on
