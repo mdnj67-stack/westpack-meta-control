@@ -1793,7 +1793,10 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   before, with no errors (`tmp/playwright-runner/signup-body-tag-check.js`). Control's store check and
   `tools/signup/store-check.js --installed` look for the tag anywhere in the page, so body counts as installed. A
   second copy of the tag stops itself (`window.WestpackSignup.version`), so head and body both, while moving, is
-  harmless. GTM-5QRXWTJ, which all 18 stores also
+  harmless. The question came from a lower Lighthouse score with the tag in head; the cause was that every store's
+  line had been pasted **without `async`** (render-blocking, a new origin, and the runtime revalidates on every load),
+  not head itself. DK got the `async` line back in head the same day; the other 17 still carried the line without it.
+  Check for `async` on the stores' own HTML after any change to the line. GTM-5QRXWTJ, which all 18 stores also
   load, is the fallback - never both. Launch is
   `LIVE = true` + deploy and `node tools/signup/go-live.js unpublish --apply` in the same minutes (it touches only
   forms named "… - Popup - The Insert …" and records them for `republish --apply`); the embeds and the "Always on
