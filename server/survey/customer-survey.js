@@ -224,10 +224,17 @@ function detailLabel(reason, id) {
  * and the first one can reach the server after it (a cold start on the first request while the customer taps "No"),
  * which on time alone would turn a finished answer into one that stopped before the contact question. Between a
  * customer's visits the later visit wins, timed by its last save.
+ *
+ * Only the store's page (and the app) is a customer. Staging, and anything posted from elsewhere (origin "staging" /
+ * "other": a script, curl, another site - the submit endpoint is public), is kept but counted like a test answer, as
+ * in new-customer-survey.js. On 8/12/2026 52 answers arrived in 23 minutes from outside the store, all "price" with no
+ * words, no visit id, no store and no language, and showed as 98 % of the reasons. Replies imported from the mail
+ * carry no origin and still count.
  */
 function summarize({ responses = [], recipients = [], includeTest = false } = {}) {
   const byToken = new Map(recipients.map((r) => [r.token, r]));
-  const kept = responses.filter((r) => r && (includeTest || !r.test));
+  const isTest = (r) => Boolean(r.test) || r.origin === "staging" || r.origin === "other";
+  const kept = responses.filter((r) => r && (includeTest || !isTest(r)));
   const stepOf = (r) => r.step || 3;
   const visits = new Map();
   const loose = [];

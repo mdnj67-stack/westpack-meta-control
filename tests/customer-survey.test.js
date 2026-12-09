@@ -112,6 +112,20 @@ test("a customer answering twice counts once, on the latest answer; tests are le
   assert.equal(survey.summarize({ responses, recipients, includeTest: true }).totals.answers, 3);
 });
 
+test("answers posted from outside the store or from staging count as tests; mail replies still count", () => {
+  // 8/12/2026: 52 bare "price" posts from outside the store showed as 98 % of the reasons
+  const responses = [
+    { token: null, sid: "v1", at: "2026-12-08T10:00:00Z", followup: "Wir haben noch genug Lager", origin: "store" },
+    ...Array.from({ length: 5 }, (_, i) => ({ token: null, sid: null, at: `2026-12-08T16:0${i}:00Z`, reason: "price", origin: "other" })),
+    { token: null, sid: "v2", at: "2026-12-08T11:00:00Z", followup: "staging test answer", origin: "staging" },
+    { token: "ab12cd34", sid: "m123", at: "2026-12-08T12:00:00Z", followup: "We still have stock", source: "mail" },
+  ];
+  const s = survey.summarize({ responses, recipients: [{ token: "ab12cd34", firma: "Firma A" }] });
+  assert.equal(s.totals.answers, 2);
+  assert.equal(s.reasons.find((r) => r.id === "price").count, 0);
+  assert.equal(survey.summarize({ responses, recipients: [], includeTest: true }).totals.answers, 8);
+});
+
 test("the recipient list keeps no e-mail or phone, and refuses bad tokens and links", () => {
   const { recipients } = survey.sanitizeRecipients([
     { token: "ab12cd34", firma: "A", email: "x@y.dk", telefon: "+45 1234", link: "https://www.westpack.com/dkk_dk_den/customer-survey-2026#k=ab12cd34" },
