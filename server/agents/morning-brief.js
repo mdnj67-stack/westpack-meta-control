@@ -767,7 +767,7 @@ const SOURCE_TITLES = {
 const HOUSE_RULES = [
   "Never suggest switching an ad on, or building anything live: ads are built paused and the user switches them on.",
   "A budget goes down only when the results say so, never because of a date. DE, FR and IT conversion campaigns are a deliberate market-entry investment: never suggest cutting or merging them on cost per customer.",
-  "Fatigue figures are signals, not verdicts. At most five ads per ad set, every ad set keeps a mix of static, carousel and video, partnership ads are not swap candidates, and markets keep their own ad sets.",
+  "Fatigue figures are signals, not verdicts. At most six ads per ad set (eight in the EU conversion set), each a different concept - near-identical ads count as one - every ad set keeps a mix of static, carousel and video, partnership ads are not swap candidates, and markets keep their own ad sets.",
   "No discounts except the New Year clearance of discontinued items. Never double opt-in.",
   "The content team makes and cuts content; the user does not re-cut videos. Do not create work for colleagues; a to-do is the user's own action (a message to a colleague is fine).",
   "Emails: avoid Friday sends; say production time, not delivery time; never a single Christmas deadline date."

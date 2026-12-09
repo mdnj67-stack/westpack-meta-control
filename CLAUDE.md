@@ -331,7 +331,7 @@ pure where possible), `brief*` actions in `api/agents.js`, the "Morning brief" v
 - **The model arranges, it does not invent.** `CONTENT_AGENT_MODEL` on high as a background job writes `todos`
   (title, why, steps, urgency, `sourceIds`) and `fyi`; `finalizeBrief` drops any to-do whose ids are not real signals
   and takes links from the signals only. The prompt carries the user's standing decisions (never switch ads on,
-  budgets follow numbers, DE/FR/IT are investments, five ads per ad set, no discounts/DOI ...).
+  budgets follow numbers, DE/FR/IT are investments, six ads per ad set (eight in the EU conversion set) each a different concept, no discounts/DOI ...).
 - **Asana, once each.** `createAsanaTask` (assignee "me" only). The `ledger` maps each signal id to the task made
   from it with the signal's fingerprint: made today → reused; still open → reused; closed and the signal unchanged →
   not made again; signal changed → made anew. The user's own Asana tasks are never made again (`inAsana`). Just
