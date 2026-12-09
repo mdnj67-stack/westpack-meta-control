@@ -39,13 +39,18 @@ const DEFAULTS = Object.freeze({
   })
 });
 
-// Conv - 04 - EU - Standard. Each level is measured from the day after it started.
+// Conv - 04 - EU - Standard. Each level is measured from the day after it started; `from` is the account day (Los
+// Angeles) the change was made on. A level missing here is guessed from spend, and the guess is wrong when the level
+// below it is missing too: 7,500 was absent until 9/12, so from 8/12 the pilot read the week at ~7,000 a day as "5,000
+// since 2/12".
 const EU_CAMPAIGN_ID = "52547986372452";
 const EU_BUDGET_HISTORY = Object.freeze([
   { from: "2026-09-30", daily: 2500 },
   { from: "2026-10-13", daily: 3800 },
   { from: "2026-10-23", daily: 5000 },
-  { from: "2026-11-06", daily: 10000 }
+  { from: "2026-11-06", daily: 10000 },
+  { from: "2026-11-20", daily: 7500 }, // Fri 20/11 15:04 Danish time
+  { from: "2026-12-06", daily: 5000 } // Mon 7/12 08:06 Danish time = 23:06 on 6/12 in the account; activity log
 ]);
 
 const PURCHASE = "offsite_conversion.fb_pixel_purchase";
