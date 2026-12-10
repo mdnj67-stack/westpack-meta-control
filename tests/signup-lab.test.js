@@ -517,6 +517,65 @@ test("the funnel: a teaser is not a new exposure, but its signups are the experi
   assert.equal(out.byMarket.DE.subscribed, 2);
 });
 
+test("a New Year card left open stands on the next page until the visitor closes it or signs up", () => {
+  // the user, 2026-12-10: "hvis man trykker rundt på siden, må den godt blive stående, så man skal tage et aktivt valg
+  // omkring den. Enten at lukke eller at sign up"
+  const t0 = Date.UTC(2026, 11, 10, 9);
+  const fresh = { v: 1, closes: 0 };
+  const ctx = (over) => Object.assign({ now: t0, shownThisSession: true, standing: true }, over);
+  assert.deepEqual(R.eligibility(fresh, ctx()), { ok: true, reason: "standing" }, "shown this visit, but left open: it comes back");
+  assert.equal(R.eligibility(fresh, ctx({ standing: false })).reason, "shown_this_session", "answered or never left open: once a visit");
+  assert.equal(R.eligibility(fresh, ctx({ excludedPath: true })).reason, "excluded_page", "never on the cart or the checkout");
+  assert.equal(R.eligibility({ v: 1, subscribedAt: t0 }, ctx()).reason, "subscribed", "never after a signup");
+  assert.equal(R.eligibility(fresh, ctx({ identified: true })).reason, "identified");
+  assert.equal(R.eligibility(fresh, ctx({ consentBannerOpen: true })).retry, true, "it waits for the cookie banner");
+  assert.equal(R.eligibility(fresh, { now: t0 }).reason, "eligible", "a first showing is not a standing one");
+  const rec = R.sanitizeTracking({ env: "live", market: "DK", concept: "new-year-sale", device: "mobile", trigger: "carried", outcome: "carried", steps: [{ n: "carry", t: 0 }] });
+  assert.equal(rec.trigger, "carried");
+  assert.equal(rec.outcome, "carried");
+
+  const shell = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.js"), "utf8");
+  assert.match(shell, /if \(nonModal && !OPTS\.storePreview && OPTS\.mode !== "preview"\) \{ const sn = session\(\); sn\.standing = concept; saveSession\(sn\); \}/, "only a card that leaves the store usable stands; a dialog never, nor a ?wps= look (the page after it is live)");
+  assert.match(shell, /function close\(reason\) \{\s*if \(!isOpen\) return;\s*isOpen = false;[\s\S]{0,200}delete sn\.standing/, "a close or a signup takes the mark off");
+  assert.match(shell, /standing: session\(\)\.standing === concept/, "the next page asks the rule");
+  assert.match(shell, /if \(verdict\.ok && verdict\.reason === "standing"\) \{ open\("carried"\); return; \}/, "at once, with no delay");
+  assert.match(shell, /flush\(isOpen \? \(nonModal && session\(\)\.standing === concept \? "carried" : "abandoned"\)/, "the page it was carried from says so");
+  assert.match(shell, /if \(!carried\) \{ state\.views = /, "not a new view");
+  assert.match(shell, /track\(carried \? "carry" : "open"\)/, "and not a new opening in the store's dataLayer");
+  assert.match(shell, /if \(nonModal && \(session\(\)\.standing !== concept \|\| state\.subscribedAt\)\) \{ takeDown\(\); return; \}/, "back to a cached page after answering elsewhere: the card goes quietly");
+  const css = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.css"), "utf8");
+  assert.match(css, /\.wps\.is-carried \.wps-dialog \{ transition: none !important; \}/, "no slide in on the next page");
+  const ny = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.css"), "utf8");
+  assert.match(ny, /\.ny\.is-carried \.ny-seal, \.ny\.is-carried \.ny-bit \{ animation: none; \}/, "no second stamp and no confetti");
+  assert.ok(ny.indexOf(".ny.is-carried .ny-seal") < ny.indexOf(".ny.is-done .ny-seal"), "a signup on a carried card still strikes twelve");
+});
+
+test("the funnel: a card carried to the next page is the same exposure, not a new one", () => {
+  const { aggregate } = require("../server/signup/funnel-store");
+  const rec = (trigger, steps, outcome) => ({ concept: "new-year-sale", trigger, outcome, device: "mobile", market: "FR", at: Date.UTC(2026, 11, 10, 10), steps: steps.map((n, i) => ({ n, t: i * 1000 })), errors: [] });
+  const out = aggregate([
+    // one visitor: shown, walked on twice, signed up on the third page
+    rec("delay", ["open"], "carried"),
+    rec("carried", ["carry"], "carried"),
+    rec("carried", ["carry", "email_focus", "submit", "subscribed"], "subscribed"),
+    // another: shown, walked on, closed it on the next page
+    rec("delay", ["open"], "carried"),
+    rec("carried", ["carry", "close_button"], "closed"),
+  ]);
+  const b = out.concepts["new-year-sale"];
+  assert.equal(b.exposures, 2, "two visitors, two showings");
+  assert.equal(b.opened, 2);
+  assert.equal(b.subscribed, 1);
+  assert.equal(b.closed, 1);
+  assert.equal(b.subscribedPerExposure, 0.5);
+  assert.equal(b.emailFocus, 1);
+  assert.deepEqual(b.carried, { pages: 3, subscribed: 1, closed: 1 });
+  assert.equal(b.devices.mobile, 2, "one device per showing");
+  assert.equal(out.byMarket.FR.exposures, 2);
+  assert.equal(out.byMarket.FR.subscribed, 1);
+  assert.equal(out.latest[0].via, "carried");
+});
+
 test("the Lab's Preview can show the teaser: a button for an experience that has one, and the frame answers it", () => {
   // the user, 2026-11-30: "jeg kan ike se teaseren i preview i sign up lab"
   const { CONCEPTS } = require("../server/signup/control");

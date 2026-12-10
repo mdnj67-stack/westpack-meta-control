@@ -82,7 +82,14 @@
 
   /**
    * May an experience open for this visitor now? Returns { ok, reason }.
-   * ctx: { now, excludedPath, emailVisit, identified, shownThisSession, consentBannerOpen }
+   * ctx: { now, excludedPath, emailVisit, identified, shownThisSession, standing, consentBannerOpen }
+   *
+   * `standing`: a card that leaves the store usable (the New Year sale) was still open, unanswered, when the visitor
+   * went on to another page. It stands there until they close it or sign up (the user, 2026-12-10: "hvis man trykker
+   * rundt på siden, må den godt blive stående, så man skal tage et aktivt valg omkring den. Enten at lukke eller at sign
+   * up"), so it is the one case shown-this-session does not hold back; reason "standing" opens it at once. Every other
+   * rule still applies: it stays off the cart, the checkout and the newsletter page and waits for the cookie banner,
+   * and it is back on the next page that allows it.
    */
   function eligibility(state, ctx) {
     const now = ctx.now;
@@ -91,11 +98,11 @@
     if (state.emailVisitAt && now - state.emailVisitAt < SUPPRESSION.emailVisitorDays * DAY) return { ok: false, reason: "email_visitor" };
     if (ctx.identified) return { ok: false, reason: "identified" };
     if (ctx.excludedPath) return { ok: false, reason: "excluded_page" };
-    if (ctx.shownThisSession) return { ok: false, reason: "shown_this_session" };
+    if (ctx.shownThisSession && !ctx.standing) return { ok: false, reason: "shown_this_session" };
     const cd = cooldownDays(state.closes);
     if (cd && state.lastCloseAt && now - state.lastCloseAt < cd * DAY) return { ok: false, reason: "cooling_down" };
     if (ctx.consentBannerOpen) return { ok: false, reason: "consent_banner_open", retry: true };
-    return { ok: true, reason: "eligible" };
+    return { ok: true, reason: ctx.standing ? "standing" : "eligible" };
   }
 
   function inSeason(concept, date) {
@@ -260,8 +267,10 @@
   const ENUMS = {
     env: ["live", "preview", "test"],
     device: ["mobile", "tablet", "desktop"],
-    trigger: ["delay", "exit", "peek", "manual", "preview", "teaser"],
-    outcome: ["subscribed", "closed", "abandoned", "error", "link", "peek_dismissed", "not_opened", "teaser_dismissed"],
+    // "carried": the card stood open, unanswered, when the visitor went on - the outcome of the page they left and the
+    // trigger of the next page's record, which is the same exposure going on, not a new one (funnel-store.js)
+    trigger: ["delay", "exit", "peek", "manual", "preview", "teaser", "carried"],
+    outcome: ["subscribed", "closed", "abandoned", "error", "link", "peek_dismissed", "not_opened", "teaser_dismissed", "carried"],
   };
   const TOKEN = /^[a-z0-9][a-z0-9_.-]{0,47}$/i;
 

@@ -161,7 +161,7 @@ async function readDays(env, dates, now = Date.now()) {
   return perDay.flat();
 }
 
-const blank = () => ({ exposures: 0, peekShown: 0, opened: 0, interacted: 0, emailFocus: 0, submitted: 0, subscribed: 0, closed: 0, errors: 0, linkOut: 0, teaser: { shown: 0, opened: 0, dismissed: 0, subscribed: 0 }, steps: {}, outcomes: {}, devices: {}, markets: {}, msToSubscribe: [] });
+const blank = () => ({ exposures: 0, peekShown: 0, opened: 0, interacted: 0, emailFocus: 0, submitted: 0, subscribed: 0, closed: 0, errors: 0, linkOut: 0, teaser: { shown: 0, opened: 0, dismissed: 0, subscribed: 0 }, carried: { pages: 0, subscribed: 0, closed: 0 }, steps: {}, outcomes: {}, devices: {}, markets: {}, msToSubscribe: [] });
 
 function aggregate(records, { days = [] } = {}) {
   const total = blank(), byConcept = {}, byMarket = {};
@@ -188,6 +188,32 @@ function aggregate(records, { days = [] } = {}) {
         const d = Number.isFinite(r.at) ? byDay[localDay(r.at)] : null;
         if (d) d.subscribed++;
         if (Number.isFinite(r.at)) latest.push({ at: new Date(r.at).toISOString(), market: r.market, concept: r.concept, device: r.device, page: r.page || "", seconds: null, via: "teaser" });
+      }
+      continue;
+    }
+    // A record that began "carried" is a card that stood open, unanswered, when the visitor went on to another page,
+    // and stands there again (rules.eligibility, "standing"). It is the same exposure going on, not a new one: it adds
+    // no exposure, no opening, device or market - one visitor on six pages is one exposure, not six. What happens on
+    // it - a signup, a close, typing - is the experience's and counts as such.
+    if (r.trigger === "carried") {
+      for (const b of [total, byConcept[r.concept] || (byConcept[r.concept] = blank())]) {
+        b.carried.pages++;
+        if ([...names].some((n) => !["carry", "open", "peek_shown", "peek_dismissed"].includes(n) && !n.startsWith("close_"))) b.interacted++;
+        if (names.has("email_focus")) b.emailFocus++;
+        if (names.has("submit")) b.submitted++;
+        if (subscribed) { b.subscribed++; b.carried.subscribed++; }
+        if (r.outcome === "closed") { b.closed++; b.carried.closed++; }
+        if (r.outcome === "link") b.linkOut++;
+        if ((r.errors || []).length) b.errors++;
+        for (const n of names) b.steps[n] = (b.steps[n] || 0) + 1;
+        if (r.outcome) b.outcomes[r.outcome] = (b.outcomes[r.outcome] || 0) + 1;
+      }
+      if (subscribed) {
+        const m = byMarket[r.market] || (byMarket[r.market] = { exposures: 0, opened: 0, subscribed: 0 });
+        m.subscribed++;
+        const d = Number.isFinite(r.at) ? byDay[localDay(r.at)] : null;
+        if (d) d.subscribed++;
+        if (Number.isFinite(r.at)) latest.push({ at: new Date(r.at).toISOString(), market: r.market, concept: r.concept, device: r.device, page: r.page || "", seconds: null, via: "carried" });
       }
       continue;
     }

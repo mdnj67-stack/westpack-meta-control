@@ -1820,7 +1820,20 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   `live-flow-check.js` now drives whichever experience Control runs; measure the card only after it has slid in and
   lifted clear of the cookie button (~1.2 s), or it reads up to 28 px below the view. **A close of Logo studio holds the
   card back** for its cool-down (14/45/120 days, `eligibility` counts closes across experiences): ~55,000 Logo studio
-  closes 27/11-9/12.
+  closes 27/11-9/12. The user's own browser never shows it (Klaviyo knows them, and they arrive from our emails, 180
+  days): look in a private window, or `?wps=new-year-sale`.
+- **The New Year card stands until it is answered** (2026-12-10, the user: "hvis man trykker rundt på siden, må den
+  godt blive stående, så man skal tage et aktivt valg omkring den. Enten at lukke eller at sign up"). It used to be once
+  a visit: a visitor who walked on with it open lost it and got no teaser either (89 of the first 80 minutes' showings).
+  Now `open()` marks the session `standing` (non-modal cards only, never a `?wps=` look, whose next page is live),
+  `close()` takes the mark off, and `rules.eligibility` lets a standing card past shown-this-session (reason
+  `standing`) while every other rule holds: not on the cart/checkout, then back on the page after. It opens at once
+  (`open("carried")`): no slide (`.wps.is-carried`), no second stamp or confetti (`.ny.is-carried`), not a new view.
+  The page left says outcome `carried`; the next page's record is trigger `carried` and is **not a new exposure** in
+  the funnel (`carried: { pages, subscribed, closed }`), so one visitor on six pages is one showing. A page brought back
+  by the back/forward cache with a card answered elsewhere takes it down quietly (`takeDown()`). Measured on the real
+  stores: back 0.1-0.4 s after the next page is ready on desktop. `live-flow-check.js --only=standing` checks it, and
+  `--local` runs this checkout's runtime on the real stores before a deploy (production's failed it, as it should).
 - **Staging first** (2026-10-30, the user: "Jeg vil teste det hele på staging først", live dropped for now). Wexo
   put the line on `westpack-staging.wexohosting.com` (basic auth; ask the user). A host in `STAGING_HOSTS`
   (`signup/core/markets.js`) runs as live whatever `LIVE` says, but forces test mode: TEST list, `env=test` tracking,

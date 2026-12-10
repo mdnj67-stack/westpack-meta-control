@@ -519,7 +519,10 @@ function marketRows(funnel, klaviyo) {
 function teaserLines(concepts) {
   const lines = concepts.filter(([, b]) => b.teaser && (b.teaser.shown || b.teaser.opened || b.teaser.dismissed || b.teaser.subscribed))
     .map(([id, b]) => `<p class="signup-teaser-line"><strong>${escapeHtml(conceptName(id))}, the teaser in the corner:</strong> shown to ${count(b.teaser.shown)} after they closed the card · opened again by ${count(b.teaser.opened)} · ${count(b.teaser.subscribed)} signed up through it · ${count(b.teaser.dismissed)} closed it. Its signups are in Signed up above; the teaser itself is not counted as Shown.</p>`);
-  return lines.join("");
+  // A card left open stands on the next page until it is answered: those pages are the same showing, not new ones.
+  const carried = concepts.filter(([, b]) => b.carried && b.carried.pages)
+    .map(([id, b]) => `<p class="signup-teaser-line"><strong>${escapeHtml(conceptName(id))}, left open and carried to the next page:</strong> ${count(b.carried.pages)} pages · ${count(b.carried.subscribed)} signed up there · ${count(b.carried.closed)} closed it there. One visitor on several pages is one Shown; the signups and closes are in the figures above.</p>`);
+  return lines.concat(carried).join("");
 }
 
 function funnelRow(name, b) {

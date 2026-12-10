@@ -98,7 +98,7 @@
   // ---------- state ----------
   let R, M, market, COPY, concept, device, plan, reducedMotion;
   let state, root, shadow, ui = {}, mounted = null, isOpen = false, peekShown = false, exposure = null, lastFocus = null;
-  let knownToKlaviyo = false;
+  let knownToKlaviyo = false, carried = false;
   const concepts = {};
   const listeners = {};
   const emit = (name, detail) => { (listeners[name] || []).forEach((fn) => { try { fn(detail); } catch (e) { /* listener error */ } }); };
@@ -307,6 +307,8 @@
   function context() {
     return {
       concept, market, lang: market.lang, device, reducedMotion, isTest: OPTS.test, isPreview: OPTS.mode === "preview",
+      // standing over from the page before: the experience skips its entrance (it was already there)
+      carried,
       copy: COPY[concept], shell: COPY.shell, t: fmt, el, svg,
       asset: (p) => `${BASE}assets/${p}?v=${ASSET_VERSION}`,
       track, signupForm, close, root: shadow, stage: ui.stage, dialog: ui.dialog,
@@ -521,11 +523,14 @@
   async function open(trigger) {
     if (isOpen) return;
     isOpen = true;
+    // a card carried over from the page before (rules.eligibility, "standing") is the same card standing where it
+    // stood: no entrance, and not a new view
+    carried = trigger === "carried";
     if (ui.teaser) hideTeaser();
     if (!shadow) buildShell();
     if (!exposure || exposure.flushed) startExposure(trigger || "manual");
     const s = session(); s.shown = true; saveSession(s);
-    state.views = (state.views || 0) + 1; state.lastViewAt = now(); saveState();
+    if (!carried) { state.views = (state.views || 0) + 1; state.lastViewAt = now(); saveState(); }
     await ensureAssets();
     lastFocus = document.activeElement;
     ui.stage.textContent = "";
@@ -535,6 +540,11 @@
     ui.wrap.classList.toggle("is-nonmodal", nonModal);
     ui.dialog.setAttribute("aria-modal", nonModal ? "false" : "true");
     if (!nonModal) lockScroll();
+    // a card that leaves the store usable stands on the pages that follow until the visitor closes it or signs up
+    // (the user, 2026-12-10: "så man skal tage et aktivt valg omkring den"); close() takes the mark off. A dialog
+    // cannot be walked away from, so it never stands. Nor does a ?wps= look on the store: the page after it is live, and
+    // a tester's card must not follow them there and sign them up to the real list.
+    if (nonModal && !OPTS.storePreview && OPTS.mode !== "preview") { const sn = session(); sn.standing = concept; saveSession(sn); }
     // while open nothing of the store's may sit on the sheet: the top z-index, and last in the body so that an
     // element with the same z-index (the cookie button) paints under us. Closed, the host is 0 x 0 and covers nothing.
     // A consent banner is the exception: one that arrives while the sheet is open (a ?wps= link opens it at once) must
@@ -545,15 +555,20 @@
     // (seen on the DE store 30/11: the card stood over it), and it must never be covered
     clearInterval(stackTimer); stackTimer = setInterval(() => { restack(); if (nonModal) liftCard(); }, 1000);
     watchViewport();
+    // carried over, it is in place at once: no slide in (the class comes off once it stands, so a close still slides)
+    ui.wrap.classList.toggle("is-carried", carried);
     ui.wrap.classList.add("is-open");
-    track("open");
-    emit("open", { concept });
+    // "carry", not "open": the store's dataLayer and the funnel see one opening per exposure, not one per page
+    track(carried ? "carry" : "open");
+    emit("open", { concept, carried });
     // focus the dialog itself, not the first field: a keyboard on a phone popping up uninvited is the opposite of
     // a gentle entrance. The experience may move focus once its own entrance is done. A card that leaves the store
     // usable takes no focus at all: the visitor may be typing in the store's own search.
     if (!nonModal) setTimeout(() => { try { (mounted.initialFocus || ui.dialog).focus({ preventScroll: true }); } catch (e) { ui.dialog.focus(); } }, reducedMotion ? 0 : 380);
     else {
-      setTimeout(liftCard, reducedMotion ? 0 : 600);
+      // lifted before the first paint when carried over, so it does not stand on the cookie button and then jump
+      if (carried) { liftCard(); requestAnimationFrame(() => requestAnimationFrame(() => ui.wrap.classList.remove("is-carried"))); }
+      else setTimeout(liftCard, reducedMotion ? 0 : 600);
       window.addEventListener("resize", liftSoon);
       window.addEventListener("scroll", liftSoon, { passive: true });
     }
@@ -562,10 +577,23 @@
   function close(reason) {
     if (!isOpen) return;
     isOpen = false;
+    // closed or signed up: an answer, so the card no longer stands on the next page
+    const sn = session(); if (sn.standing) { delete sn.standing; saveSession(sn); }
     const subscribed = Boolean(state.subscribedAt);
     if (!subscribed && reason !== "link") { state.closes = (state.closes || 0) + 1; state.lastCloseAt = now(); state.lastCloseConcept = concept; saveState(); }
     track(`close_${reason || "button"}`);
     flush(subscribed ? "subscribed" : reason === "link" ? "link" : "closed");
+    takeDown();
+    // focus goes back only if it was moved here: a card took none unless the visitor clicked into it
+    try { if (lastFocus && lastFocus.focus && (!nonModal || shadow.activeElement)) lastFocus.focus({ preventScroll: true }); } catch (e) { /* element gone */ }
+    emit("close", { reason, subscribed });
+    // a card closed without an answer may leave its teaser in the corner, once the card has gone
+    if (!subscribed && reason !== "link") setTimeout(showTeaser, reducedMotion ? 0 : 460);
+  }
+  // the card off the page, nothing counted or remembered: close() after its bookkeeping, and a page the browser brings
+  // back from its back/forward cache with a card the visitor has since answered on another page
+  function takeDown() {
+    isOpen = false;
     ui.wrap.classList.remove("is-open");
     unlockScroll();
     clearInterval(stackTimer); stackTimer = 0;
@@ -577,11 +605,6 @@
       if (mounted && mounted.destroy) mounted.destroy(); mounted = null; ui.stage.textContent = "";
       if (!isOpen) root.style.zIndex = "2147483000";
     }, reducedMotion ? 0 : 420);
-    // focus goes back only if it was moved here: a card took none unless the visitor clicked into it
-    try { if (lastFocus && lastFocus.focus && (!nonModal || shadow.activeElement)) lastFocus.focus({ preventScroll: true }); } catch (e) { /* element gone */ }
-    emit("close", { reason, subscribed });
-    // a card closed without an answer may leave its teaser in the corner, once the card has gone
-    if (!subscribed && reason !== "link") setTimeout(showTeaser, reducedMotion ? 0 : 460);
   }
 
   // ---------- consent banner and Klaviyo identification ----------
@@ -682,12 +705,14 @@
     knownToKlaviyo = identified;
     const check = () => R.eligibility(state, {
       now: now(), excludedPath: R.isExcludedPath(location.pathname), emailVisit: R.isEmailVisit(location.search),
-      identified, shownThisSession: Boolean(session().shown), consentBannerOpen: consentBannerOpen(),
+      identified, shownThisSession: Boolean(session().shown), standing: session().standing === concept, consentBannerOpen: consentBannerOpen(),
     });
     let verdict = check();
     // the cookie banner sits at the top of the page's stack; wait for the visitor's choice, then start counting
     while (!verdict.ok && verdict.retry) { await new Promise((r) => setTimeout(r, 1000)); verdict = check(); }
     emit("eligibility", verdict);
+    // left open and unanswered on the page before: it is there again at once, with no delay and no entrance
+    if (verdict.ok && verdict.reason === "standing") { open("carried"); return; }
     if (verdict.ok) { arm(); return; }
     // the card stays away for its cool-down; a teaser left by the last close stands in the corner meanwhile
     if (!teaserOk()) return;
@@ -695,7 +720,22 @@
     setTimeout(showTeaser, 1500);
   }
 
-  window.addEventListener("pagehide", () => { if (exposure && !exposure.flushed) flush(isOpen ? "abandoned" : peekShown ? "abandoned" : "not_opened"); });
+  // Leaving the page with a standing card open hands the exposure on to the next page ("carried"); a dialog left open,
+  // or a peek left showing, is abandoned. Signed up and gone before the thank-you closed itself is a signup.
+  window.addEventListener("pagehide", () => {
+    if (!exposure || exposure.flushed) return;
+    if (isOpen && state && state.subscribedAt) return flush("subscribed");
+    flush(isOpen ? (nonModal && session().standing === concept ? "carried" : "abandoned") : peekShown ? "abandoned" : "not_opened");
+  });
+  // back to a page the browser kept whole (back/forward cache): the card is still open, but its record was sent on the
+  // way out, so it goes on as a carried record - otherwise a close or a signup made there would never be counted
+  // A card the visitor closed or signed up on, on a later page, is taken down quietly: the answer was given there.
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted || !isOpen) return;
+    state = R.parseState(local.get(R.STATE_KEY));
+    if (nonModal && (session().standing !== concept || state.subscribedAt)) { takeDown(); return; }
+    if (exposure && exposure.flushed) { startExposure("carried"); track("carry"); }
+  });
 
   window.WestpackSignup = {
     version: "1.0.0",

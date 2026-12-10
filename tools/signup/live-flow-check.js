@@ -22,10 +22,16 @@
  *   failure   a few markets: Klaviyo answering 500 twice gives the error in the market's language and no success;
  *             the visitor's second try goes through.
  *   firefox   a few markets: the signup scenario in Firefox. tablet: a few markets on a Galaxy Tab.
+ *   standing  the New Year card only (2026-12-10, the user: "så man skal tage et aktivt valg omkring den"): left open,
+ *             it is there at once on the next page, carried (no second stamp, not a new showing - the page it left says
+ *             "carried"), not on the cart, back on the page after it, and gone only when closed (then the teaser) or
+ *             signed up (the subscription checked against the market). Desktop everywhere, phones in a few markets.
  *   closedStores  GR and LT (closed in the runtime): nothing appears.
  *
  * Usage: node tools/signup/live-flow-check.js <outDir> [--stores=DK,DE] [--only=signup,closed,...] [--workers=4]
- *        [--concept=new-year-sale]
+ *        [--concept=new-year-sale] [--local]
+ * --local: the runtime's own files (westpack-signup.js/.css, core/, concepts/) come from this checkout in the test
+ * browser, so a change is checked on the real stores before it is deployed. Images and fonts stay production's.
  */
 const fs = require("fs");
 const path = require("path");
@@ -42,6 +48,7 @@ const onlyStores = opt("stores").split(",").filter(Boolean);
 const onlyScen = opt("only").split(",").filter(Boolean);
 const WORKERS = Number(opt("workers")) || 4;
 const FORCE = opt("concept");
+const LOCAL = args.includes("--local");
 // set once Control's switch is read: the experience the stores run (or the one forced in the test browser)
 let CONCEPT = "logo-studio", SERVED = null;
 const isLogo = () => CONCEPT === "logo-studio";
@@ -78,13 +85,21 @@ async function open(mode, kl = {}) {
       const W = window.WestpackSignup;
       if (W && W.on && !window.__wps.hooked) {
         window.__wps.hooked = true;
-        ["open", "close", "subscribed", "flush"].forEach((n) => W.on(n, (d) => { try { window.__wps.events.push({ n, d: JSON.parse(JSON.stringify(d || null)) }); } catch (e) { window.__wps.events.push({ n }); } }));
+        ["open", "close", "subscribed", "flush"].forEach((n) => W.on(n, (d) => { try { window.__wps.events.push({ n, t: performance.now(), d: JSON.parse(JSON.stringify(d || null)) }); } catch (e) { window.__wps.events.push({ n, t: performance.now() }); } }));
+        // tracking records survive the page they were sent from (the one a page sends on its way out included)
+        W.on("flush", (d) => { try { const k = "__wpsFlushes"; sessionStorage.setItem(k, JSON.stringify(JSON.parse(sessionStorage.getItem(k) || "[]").concat([d]))); } catch (e) { /* none */ } });
         clearInterval(t);
       }
     }, 25);
     setTimeout(() => clearInterval(t), 60000);
   });
   await ctx.route(`${PROD}/api/signup/track*`, (r) => { cap.track.push(r.request().postData()); return r.fulfill({ status: 204, body: "", headers: { "access-control-allow-origin": "*" } }); });
+  // --local: this checkout's runtime in place of production's, in this browser only
+  if (LOCAL) await ctx.route(/^https:\/\/project-4fcxa\.vercel\.app\/signup\/(westpack-signup\.(js|css)|core\/.+\.js|concepts\/.+\.(js|css))(\?.*)?$/, (r) => {
+    const file = path.join(ROOT, decodeURIComponent(new URL(r.request().url()).pathname));
+    if (!fs.existsSync(file)) return r.continue();
+    return r.fulfill({ status: 200, body: fs.readFileSync(file), headers: { "content-type": file.endsWith(".css") ? "text/css; charset=utf-8" : "application/javascript; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "no-store" } });
+  });
   // --concept: Control's switch as it is, with live running that experience - in this browser only
   if (FORCE) await ctx.route(`${PROD}/api/signup/control?action=config*`, (r) => r.fulfill({ status: 200, contentType: "application/json",
     headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ...SERVED, live: { ...SERVED.live, current: FORCE } }) }));
@@ -317,6 +332,89 @@ async function closed(code, m) {
   return r;
 }
 
+// Left open, the New Year card stands on the pages that follow until the visitor closes it or signs up.
+async function standing(code, m, mode, finish) {
+  const base = `https://www.westpack.com/${code}/`;
+  const { ctx, page, cap } = await open(mode);
+  const r = { market: m.market, scenario: `standing-${finish}`, mode, problems: [] };
+  const bad = (msg) => r.problems.push(msg);
+  const host = page.locator("#westpack-signup");
+  const flushes = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("__wpsFlushes") || "[]")).catch(() => []);
+  const opened = () => page.evaluate(() => ((window.__wps && window.__wps.events) || []).filter((e) => e.n === "open").map((e) => e.d)).catch(() => []);
+  const stamped = () => page.evaluate(() => Boolean(document.getElementById("westpack-signup")?.shadowRoot?.querySelector(".ny.is-carried"))).catch(() => false);
+  // a page that loads and boots: carried, the card is there as soon as the runtime has read Control
+  async function carriedTo(url, label) {
+    const t0 = Date.now();
+    await goto(page, url);
+    if (!(await waitOpen(page, 10000))) { bad(`not there on ${label}`); return false; }
+    const s = Math.round((Date.now() - t0) / 100) / 10;
+    // how long the page stood without it: from the store's page being ready to the card being back
+    const gap = await page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; const o = (window.__wps.events || []).find((e) => e.n === "open"); return o && n ? Math.round(o.t - n.domContentLoadedEventEnd) : null; }).catch(() => null);
+    (r.msAfterPageReady = r.msAfterPageReady || []).push(gap);
+    const ev = await opened();
+    if (!ev.length || !ev[ev.length - 1].carried) bad(`opened on ${label} as a new showing, not carried`);
+    if (!(await stamped())) bad(`the card made its entrance again on ${label}`);
+    return s;
+  }
+  try {
+    await goto(page, base); await acceptCookies(page);
+    if (!(await waitOpen(page, 30000))) { bad("did not open"); return r; }
+    await page.waitForTimeout(1500);
+    const links = await page.evaluate((b) => [...new Set([...document.querySelectorAll(`a[href^="${b}"]`)].map((a) => a.href.split("#")[0].split("?")[0])
+      .filter((h) => /\.html$/.test(h) && !/sale|outlet|checkout|cart|customer|wishlist|newsletter|search/i.test(h)))].slice(0, 3), base);
+    if (links.length < 3) { bad(`only ${links.length} store links to walk`); return r; }
+    r.secondsToNextPage = await carriedTo(links[0], "the next page");
+    const fl = await flushes();
+    const first = fl[0];
+    if (!first || first.outcome !== "carried" || !["delay", "exit"].includes(first.trigger)) bad(`the first page's record: ${JSON.stringify(first && { trigger: first.trigger, outcome: first.outcome })} (want delay/carried)`);
+    await page.screenshot({ path: path.join(outDir, `${m.market}-standing-${mode}-page2.jpg`), type: "jpeg", quality: 60 }).catch(() => {});
+    // the cart holds it back, and the page after has it again
+    await goto(page, `${base}checkout/cart/`);
+    if (await waitOpen(page, 8000)) bad("shown on the cart");
+    r.secondsAfterCart = await carriedTo(links[1], "the page after the cart");
+    if (finish === "close") {
+      await host.locator(".wps-close").first().click();
+      await page.waitForTimeout(900);
+      const last = (await flushes()).pop();
+      if (!last || last.trigger !== "carried" || last.outcome !== "closed") bad(`record of the close: ${JSON.stringify(last && { trigger: last.trigger, outcome: last.outcome })}`);
+      await goto(page, links[2]);
+      if (await waitOpen(page, 10000)) bad("back after it was closed");
+      if (!(await hasTeaser(page))) bad("no teaser after the close");
+    } else {
+      const input = host.locator(".wps-input").first();
+      await input.waitFor({ state: "visible", timeout: 8000 });
+      const email = `signup-lab+standing-${m.market.toLowerCase()}-${mode}-${stamp}@example.com`;
+      await input.fill(email);
+      await host.locator(".wps-form .wps-btn-primary").first().click();
+      await page.waitForTimeout(3500);
+      if (cap.subs.length !== 1) bad(`${cap.subs.length} subscription requests (want 1)`);
+      const s = cap.subs[0];
+      if (s) {
+        const p = s.body.data.attributes.profile.data.attributes;
+        if (s.companyId !== m.companyId) bad(`company_id ${s.companyId}`);
+        if (s.body.data.relationships?.list?.data?.id !== m.listId) bad("wrong list");
+        if (p.email !== email || p.subscriptions?.email?.marketing?.consent !== "SUBSCRIBED") bad("profile email or consent differs");
+        if ((p.properties || {}).wp_consent_text !== m.consent) bad("consent text on the profile differs");
+      }
+      if (cap.events.length !== 1) bad(`${cap.events.length} timeline events (want 1)`);
+      if (!(await host.locator(".ny-done").first().isVisible().catch(() => false))) bad("no thank-you");
+      await page.screenshot({ path: path.join(outDir, `${m.market}-standing-${mode}-done.jpg`), type: "jpeg", quality: 60 }).catch(() => {});
+      // gone before the thank-you closed itself: still a signup, and nothing on the next page
+      await goto(page, links[2]);
+      const last = (await flushes()).pop();
+      if (!last || last.outcome !== "subscribed") bad(`record of the signup: ${JSON.stringify(last && { trigger: last.trigger, outcome: last.outcome })}`);
+      if (await waitOpen(page, 10000)) bad("back after the signup");
+      if (await hasTeaser(page)) bad("a teaser after the signup");
+    }
+    if (cap.track.length) bad(`${cap.track.length} tracking posts went past sendBeacon (captured, not sent)`);
+    if (cap.errors.length) bad(`script errors: ${cap.errors.slice(0, 2).join(" | ")}`);
+  } catch (e) {
+    bad(`crashed: ${String(e.message).split("\n")[0]}`);
+    await page.screenshot({ path: path.join(outDir, `${m.market}-standing-${mode}-crash.jpg`), type: "jpeg", quality: 60 }).catch(() => {});
+  } finally { await ctx.close(); }
+  return r;
+}
+
 async function excluded(code, m) {
   const base = `https://www.westpack.com/${code}/`;
   const r = { market: m.market, scenario: "excluded", mode: "desktop", problems: [] };
@@ -354,7 +452,7 @@ async function closedStore(code) {
   fs.mkdirSync(outDir, { recursive: true });
   const served = SERVED = await (await fetch(`${PROD}/api/signup/control?action=config&nocache=${Date.now()}`)).json();
   CONCEPT = FORCE || served.live.current;
-  console.log(`Experience: ${CONCEPT}${FORCE ? " (forced in the test browser; Control runs " + served.live.current + ")" : ""}`);
+  console.log(`Experience: ${CONCEPT}${FORCE ? " (forced in the test browser; Control runs " + served.live.current + ")" : ""}${LOCAL ? " - runtime from this checkout" : ""}`);
   const stores = Object.entries(MARKETS).filter(([, m]) => !onlyStores.length || onlyStores.includes(m.market));
   for (const [, m] of stores) if (!(served.live.on && served.live.markets[m.market])) console.log(`NOTE ${m.market} is not switched on for live in Control`);
   const want = (s) => !onlyScen.length || onlyScen.includes(s);
@@ -366,6 +464,12 @@ async function closedStore(code) {
     if (want("failure") && ["DK", "DE", "FR", "PL"].includes(m.market)) jobs.push(() => signup(code, m, m.market === "DE" ? "iphone" : m.market === "FR" ? "android" : "desktop", { failFirst: 2 }));
     if (want("firefox") && ["DK", "UK", "DE", "NL"].includes(m.market)) jobs.push(() => signup(code, m, "firefox"));
     if (want("tablet") && ["DK", "DE", "SE"].includes(m.market)) jobs.push(() => signup(code, m, "tablet"));
+    if (want("standing") && !isLogo()) {
+      jobs.push(() => standing(code, m, "desktop", "close"));
+      if (["DK", "DE", "FR", "PL"].includes(m.market)) jobs.push(() => standing(code, m, "iphone", "signup"));
+      if (["UK", "IT", "NL", "ES"].includes(m.market)) jobs.push(() => standing(code, m, "android", "close"));
+      if (["DK", "SE"].includes(m.market)) jobs.push(() => standing(code, m, "desktop", "signup"));
+    }
   }
   if (want("closedStores") && !onlyStores.length) for (const c of ["eur_eu_ell", "eur_eu_lit"]) jobs.push(() => closedStore(c));
   console.log(`${jobs.length} runs, ${WORKERS} at a time`);

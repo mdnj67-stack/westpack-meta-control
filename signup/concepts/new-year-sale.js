@@ -106,7 +106,7 @@
         el("p", { class: "ny-done-line", text: copy.done }),
       ]),
     ]);
-    const card = el("div", { class: "ny" }, [band, seal, el("div", { class: "ny-body" }, [ask, doneView])]);
+    const card = el("div", { class: ctx.carried ? "ny is-carried" : "ny" }, [band, seal, el("div", { class: "ny-body" }, [ask, doneView])]);
     stage.appendChild(card);
 
     // the clock counts down as the address is typed: a ring of light round the seal fills clockwise with every letter,
