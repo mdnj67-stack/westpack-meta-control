@@ -1834,6 +1834,9 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   by the back/forward cache with a card answered elsewhere takes it down quietly (`takeDown()`). Measured on the real
   stores: back 0.1-0.4 s after the next page is ready on desktop. `live-flow-check.js --only=standing` checks it, and
   `--local` runs this checkout's runtime on the real stores before a deploy (production's failed it, as it should).
+  Same day the English headline "Hear when the New Year sale starts" became "Get notified when ..." (and "We'll write"
+  "We'll email you"). **A teaser line must fit its two lines on an iPhone SE** (375 x 667, the only phone that cut
+  them): en, es, pt and fi were cut off with "..." from launch; `tools/signup/teaser-fit.js` checks every market.
 - **Staging first** (2026-10-30, the user: "Jeg vil teste det hele på staging først", live dropped for now). Wexo
   put the line on `westpack-staging.wexohosting.com` (basic auth; ask the user). A host in `STAGING_HOSTS`
   (`signup/core/markets.js`) runs as live whatever `LIVE` says, but forces test mode: TEST list, `env=test` tracking,

@@ -121,11 +121,11 @@
     "successBody": "We'll write when we have something worth opening."
   },
   "new-year-sale": {
-    "peek": "Hear when the sale starts",
+    "peek": "Tell me when the sale starts",
     "peekCta": "Open",
-    "title": "Hear when the New Year sale starts – straight to your inbox.",
+    "title": "Get notified when the New Year sale starts – straight to your inbox.",
     "proof": "Over 20,000 people in Europe and the US already get the newsletter.",
     "successTitle": "You're in.",
-    "done": "We'll write when the New Year sale starts."
+    "done": "We'll email you when the New Year sale starts."
   }
 };

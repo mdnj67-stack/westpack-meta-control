@@ -121,7 +121,7 @@
     "successBody": "Se löytyy sähköpostilaatikostasi, kun meillä on jotain avaamisen arvoista."
   },
   "new-year-sale": {
-    "peek": "Tieto uudenvuoden alen alusta",
+    "peek": "Ilmoita, kun ale alkaa",
     "peekCta": "Avaa",
     "title": "Saat tiedon, kun uudenvuoden ale alkaa – suoraan sähköpostiisi.",
     "proof": "Yli 20 000 ihmistä Euroopassa ja Yhdysvalloissa saa jo uutiskirjeen.",
