@@ -2,7 +2,9 @@
  * The whole live signup on the real stores, as a visitor meets it - with nothing reaching Klaviyo or the funnel.
  *
  * Runs the production runtime exactly as the stores load it (their own tag, Control's real switch, no forcing), and
- * drives Logo studio to the end in every market and engine. Klaviyo's client endpoints are answered in the browser
+ * drives the experience live runs (Logo studio, or the New Year sale card) to the end in every market and engine.
+ * `--concept=new-year-sale` answers Control's switch in the test browser with that experience instead - to check one
+ * on the real stores before live is moved to it. Nothing outside the test browser changes. Klaviyo's client endpoints are answered in the browser
  * (202), so every request the runtime would send is captured and checked field by field against the market:
  * account (public key), newsletter list, custom source, consent, the consent sentence on screen and on the profile,
  * locale, the brand name, the timeline event and the list it names. Tracking is captured from the runtime's own
@@ -13,7 +15,8 @@
  *             the market's verbatim, invalid address sends nothing, a double click sends one subscription and one
  *             event, success shows the name, dataLayer gets the event, tracking says live/subscribed with no address,
  *             and a reload does not open it again.
- *   closed    desktop: closing is remembered - the next page does not open it.
+ *   closed    desktop: closing is remembered - the next page does not open it (an experience with a teaser leaves
+ *             the teaser in the corner there instead).
  *   excluded  desktop: cart, newsletter page, customer survey, a visit from an email (utm_medium=email, then the next
  *             page too) - none opens it.
  *   failure   a few markets: Klaviyo answering 500 twice gives the error in the market's language and no success;
@@ -22,6 +25,7 @@
  *   closedStores  GR and LT (closed in the runtime): nothing appears.
  *
  * Usage: node tools/signup/live-flow-check.js <outDir> [--stores=DK,DE] [--only=signup,closed,...] [--workers=4]
+ *        [--concept=new-year-sale]
  */
 const fs = require("fs");
 const path = require("path");
@@ -30,7 +34,6 @@ const PW = require(path.join(ROOT, "tmp", "playwright-runner", "node_modules", "
 const { MARKETS } = require(path.join(ROOT, "signup", "core", "markets.js"));
 
 const PROD = "https://project-4fcxa.vercel.app";
-const SOURCE = "Westpack Signup Lab · logo-studio";
 const NAME = "Nordlys Test ApS";
 const args = process.argv.slice(2);
 const outDir = args.find((a) => !a.startsWith("--")) || path.join(ROOT, "tmp", "signup-live-flow");
@@ -38,6 +41,10 @@ const opt = (k) => (args.find((a) => a.startsWith(`--${k}=`)) || "").slice(k.len
 const onlyStores = opt("stores").split(",").filter(Boolean);
 const onlyScen = opt("only").split(",").filter(Boolean);
 const WORKERS = Number(opt("workers")) || 4;
+const FORCE = opt("concept");
+// set once Control's switch is read: the experience the stores run (or the one forced in the test browser)
+let CONCEPT = "logo-studio", SERVED = null;
+const isLogo = () => CONCEPT === "logo-studio";
 const stamp = Date.now();
 
 function loadCopy(lang) {
@@ -78,6 +85,9 @@ async function open(mode, kl = {}) {
     setTimeout(() => clearInterval(t), 60000);
   });
   await ctx.route(`${PROD}/api/signup/track*`, (r) => { cap.track.push(r.request().postData()); return r.fulfill({ status: 204, body: "", headers: { "access-control-allow-origin": "*" } }); });
+  // --concept: Control's switch as it is, with live running that experience - in this browser only
+  if (FORCE) await ctx.route(`${PROD}/api/signup/control?action=config*`, (r) => r.fulfill({ status: 200, contentType: "application/json",
+    headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ...SERVED, live: { ...SERVED.live, current: FORCE } }) }));
   let failLeft = kl.failFirst || 0;
   await ctx.route(/https:\/\/a\.klaviyo\.com\/client\/(subscriptions|events)/, async (r) => {
     const req = r.request();
@@ -110,11 +120,12 @@ async function waitOpen(page, ms) {
   while (Date.now() < end) { if (await isOpen(page)) return true; await page.waitForTimeout(400); }
   return false;
 }
+const hasTeaser = (page) => page.evaluate(() => { const sr = document.getElementById("westpack-signup")?.shadowRoot; return Boolean(sr && sr.querySelector(".wps-teaser")); }).catch(() => false);
 const wpsEvents = (page) => page.evaluate(() => (window.__wps ? window.__wps.events : [])).catch(() => []);
 async function goto(page, url) { await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 }); }
 
 async function signup(code, m, mode, opts = {}) {
-  const copy = loadCopy(m.lang), ls = copy["logo-studio"], shell = copy.shell;
+  const copy = loadCopy(m.lang), cc = copy[CONCEPT], shell = copy.shell;
   const base = `https://www.westpack.com/${code}/`;
   const { ctx, page, cap } = await open(mode, { failFirst: opts.failFirst || 0 });
   const r = { market: m.market, scenario: opts.failFirst ? "failure" : "signup", mode, problems: [] };
@@ -134,21 +145,24 @@ async function signup(code, m, mode, opts = {}) {
     });
     r.concept = shown.concept;
     if (shown.market !== m.market) bad(`runtime market ${shown.market}`);
-    if (shown.concept !== "logo-studio") bad(`concept ${shown.concept}`);
-    if (norm(shown.title) !== norm(ls.title)) bad(`title "${norm(shown.title).slice(0, 40)}"`);
+    if (shown.concept !== CONCEPT) bad(`concept ${shown.concept}`);
+    if (norm(shown.title) !== norm(cc.title)) bad(`title "${norm(shown.title).slice(0, 40)}"`);
     if (shown.klaviyoPopup) bad("a Klaviyo popup shows beside the Lab");
-    // the consent sentence is in the DOM before the result on some layouts; check it where the email field is
-    await host.locator(".ls-name-input").first().click();
-    await host.locator(".ls-name-input").first().fill(NAME);
-    const thumbs = host.locator(".ls-thumb");
+    // Logo studio: a name and a piece before the email; the New Year card has the email field first
     let lid = null;
-    for (let i = 0, n = await thumbs.count(); i < n; i++) {
-      const t = thumbs.nth(i);
-      if ((await t.isVisible()) && (await t.getAttribute("aria-pressed")) !== "true") { lid = await t.getAttribute("data-box"); await t.click(); break; }
+    if (isLogo()) {
+      await host.locator(".ls-name-input").first().click();
+      await host.locator(".ls-name-input").first().fill(NAME);
+      const thumbs = host.locator(".ls-thumb");
+      for (let i = 0, n = await thumbs.count(); i < n; i++) {
+        const t = thumbs.nth(i);
+        if ((await t.isVisible()) && (await t.getAttribute("aria-pressed")) !== "true") { lid = await t.getAttribute("data-box"); await t.click(); break; }
+      }
+      if (!lid) bad("no other piece could be chosen");
+      await page.waitForTimeout(500);
+      await host.locator(".ls-next").first().click();
     }
-    if (!lid) bad("no other piece could be chosen");
-    await page.waitForTimeout(500);
-    await host.locator(".ls-next").first().click();
+    // the consent sentence is in the DOM before the result on some layouts; check it where the email field is
     const input = host.locator(".wps-input").first();
     await input.waitFor({ state: "visible", timeout: 8000 });
     const result = await page.evaluate(() => {
@@ -159,7 +173,24 @@ async function signup(code, m, mode, opts = {}) {
     });
     if (norm(result.consent) !== norm(m.consent)) bad(`consent on screen differs: "${norm(result.consent).slice(0, 60)}"`);
     if (result.href !== m.privacyUrl) bad(`privacy link ${result.href}`);
-    if (!result.text.includes(NAME)) bad("result does not show the name");
+    if (isLogo() && !result.text.includes(NAME)) bad("result does not show the name");
+    if (!isLogo()) {
+      // the card leaves the store usable: no overlay, no scroll lock, and it stays in the view - measured once it has
+      // slid in (560 ms) and lifted clear of the cookie button (600 ms); measured sooner it reads up to 28 px lower
+      await page.waitForTimeout(1500);
+      const lay = await page.evaluate(() => {
+        const sr = document.getElementById("westpack-signup").shadowRoot, d = sr.querySelector(".wps-dialog").getBoundingClientRect();
+        const ov = sr.querySelector(".wps-overlay");
+        return { w: d.width, h: d.height, vw: innerWidth, vh: innerHeight, top: d.top, bottom: d.bottom,
+          overlay: Boolean(ov && getComputedStyle(ov).display !== "none" && getComputedStyle(ov).opacity !== "0" && ov.getBoundingClientRect().width > 0),
+          locked: getComputedStyle(document.documentElement).overflow === "hidden" || getComputedStyle(document.body).overflow === "hidden" };
+      });
+      r.card = `${Math.round(lay.w)}x${Math.round(lay.h)} in ${lay.vw}x${lay.vh}`;
+      if (lay.overlay) bad("an overlay covers the store");
+      if (lay.locked) bad("the store's scrolling is locked");
+      if (lay.top < 0 || lay.bottom > lay.vh + 1) bad(`the card leaves the view (${Math.round(lay.top)}..${Math.round(lay.bottom)} of ${lay.vh})`);
+      if (lay.h > lay.vh * 0.75) bad(`the card takes ${Math.round(100 * lay.h / lay.vh)} % of the view's height`);
+    }
     // an invalid address sends nothing
     await input.fill("ikke-en-mail");
     await host.locator(".wps-form .wps-btn-primary").first().click();
@@ -175,7 +206,7 @@ async function signup(code, m, mode, opts = {}) {
       const e2 = norm(await host.locator(".wps-error").first().textContent());
       if (e2 !== norm(shell.networkError)) bad(`failure message "${e2}"`);
       if (cap.subs.length !== 2) bad(`${cap.subs.length} attempts on a failing Klaviyo (want 2: one retry)`);
-      if (await host.locator(".ls-success").first().isVisible().catch(() => false)) bad("success shown although Klaviyo failed");
+      if (await host.locator(isLogo() ? ".ls-success" : ".ny-done").first().isVisible().catch(() => false)) bad("success shown although Klaviyo failed");
       if (cap.events.length) bad("timeline event sent although the signup failed");
       await host.locator(".wps-form .wps-btn-primary").first().click();
       await page.waitForTimeout(3500);
@@ -190,10 +221,10 @@ async function signup(code, m, mode, opts = {}) {
     if (s) {
       const a = s.body.data.attributes, p = a.profile.data.attributes, props = p.properties || {};
       const want = {
-        company_id: [s.companyId, m.companyId], list: [s.body.data.relationships?.list?.data?.id, m.listId], custom_source: [a.custom_source, SOURCE],
-        consent: [p.subscriptions?.email?.marketing?.consent, "SUBSCRIBED"], email: [p.email, email], locale: [p.locale, m.locale], organization: [p.organization, NAME],
+        company_id: [s.companyId, m.companyId], list: [s.body.data.relationships?.list?.data?.id, m.listId], custom_source: [a.custom_source, `Westpack Signup Lab · ${CONCEPT}`],
+        consent: [p.subscriptions?.email?.marketing?.consent, "SUBSCRIBED"], email: [p.email, email], locale: [p.locale, m.locale], organization: [p.organization, isLogo() ? NAME : undefined],
         wp_consent_text: [props.wp_consent_text, m.consent], wp_signup_market: [props.wp_signup_market, m.market], wp_signup_lang: [props.wp_signup_lang, m.lang],
-        wp_signup_concept: [props.wp_signup_concept, "logo-studio"], wp_brand_name: [props.wp_brand_name, NAME], wp_logo_lid: [props.wp_logo_lid, lid],
+        wp_signup_concept: [props.wp_signup_concept, CONCEPT], wp_brand_name: [props.wp_brand_name, isLogo() ? NAME : undefined], wp_logo_lid: [props.wp_logo_lid, isLogo() ? lid : undefined],
         wp_consent_page: [props.wp_consent_page, base], wp_signup_page_type: [props.wp_signup_page_type, "home"], revision: [s.revision, "2026-10-15"],
       };
       for (const [k, [got, exp]] of Object.entries(want)) if (got !== exp) bad(`subscription ${k}: ${JSON.stringify(got)} (want ${JSON.stringify(exp)})`);
@@ -210,11 +241,17 @@ async function signup(code, m, mode, opts = {}) {
       if (a.profile?.data?.attributes?.email !== email) bad("event profile email differs");
       if (s && ev.at < s.at) bad("event sent before the subscription");
     }
-    const success = host.locator(".ls-success").first();
+    const success = host.locator(isLogo() ? ".ls-success" : ".ny-done").first();
     if (!(await success.isVisible().catch(() => false))) bad("success not shown");
     else {
-      const t = norm(await host.locator(".ls-success-title").first().textContent());
-      if (t !== norm(ls.successTitle.replace("{name}", NAME))) bad(`success title "${t}"`);
+      const t = norm(await host.locator(isLogo() ? ".ls-success-title" : ".ny-done-title").first().textContent());
+      if (t !== norm(cc.successTitle.replace("{name}", NAME))) bad(`success title "${t}"`);
+      if (!isLogo()) {
+        const line = norm(await host.locator(".ny-done-line").first().textContent());
+        if (line !== norm(cc.done)) bad(`thank-you line "${line}"`);
+        // 2026-12-10: no fireworks over the store after a signup
+        if (await page.evaluate(() => Boolean(document.getElementById("westpack-signup").shadowRoot.querySelector("canvas")))) bad("a canvas appeared after the signup");
+      }
     }
     await page.screenshot({ path: path.join(outDir, `${m.market}-${r.scenario}-${mode}-success.jpg`), type: "jpeg", quality: 60 }).catch(() => {});
     const dl = await page.evaluate(() => (window.dataLayer || []).some((x) => x && x.event === "wp_signup_subscribed"));
@@ -229,7 +266,7 @@ async function signup(code, m, mode, opts = {}) {
     else {
       r.tracking = { env: f.env, outcome: f.outcome, trigger: f.trigger, device: f.device, steps: (f.steps || []).length };
       if (f.env !== "live") bad(`tracking env ${f.env}`);
-      if (f.market !== m.market || f.concept !== "logo-studio") bad(`tracking market/concept ${f.market}/${f.concept}`);
+      if (f.market !== m.market || f.concept !== CONCEPT) bad(`tracking market/concept ${f.market}/${f.concept}`);
       if (f.outcome !== "subscribed") bad(`tracking outcome ${f.outcome}`);
       if (JSON.stringify(f).includes("@")) bad("tracking record carries an @");
       const want = mode === "desktop" || mode === "firefox" ? "desktop" : mode === "tablet" ? "tablet" : "mobile";
@@ -239,6 +276,7 @@ async function signup(code, m, mode, opts = {}) {
     // a subscribed visitor is not asked again
     await page.reload({ waitUntil: "domcontentloaded" });
     if (await waitOpen(page, 16000)) bad("opened again after the visitor subscribed");
+    if (await hasTeaser(page)) bad("a teaser after the visitor subscribed");
     r.errors = cap.errors.length;
     if (cap.errors.length) bad(`script errors: ${cap.errors.slice(0, 2).join(" | ")}`);
     await page.screenshot({ path: path.join(outDir, `${m.market}-${r.scenario}-${mode}.jpg`), type: "jpeg", quality: 60 }).catch(() => {});
@@ -264,6 +302,15 @@ async function closed(code, m) {
     await goto(page, next || base);
     r.next = next ? new URL(next).pathname : "(home again)";
     if (await waitOpen(page, 16000)) r.problems.push(`opened again on the next page after a close (${r.next})`);
+    if (!isLogo()) {
+      // the card leaves its teaser in the corner on the next page; a tap opens the card, its x ends it
+      r.teaser = await hasTeaser(page);
+      if (!r.teaser) r.problems.push("no teaser on the next page after a close");
+      else {
+        await page.locator("#westpack-signup .wps-teaser-main").first().click();
+        if (!(await waitOpen(page, 4000))) r.problems.push("a tap on the teaser did not open the card");
+      }
+    }
     if (cap.subs.length) r.problems.push("a subscription was sent");
     if (cap.errors.length) r.problems.push(`script errors: ${cap.errors[0]}`);
   } catch (e) { r.problems.push(`crashed: ${String(e.message).split("\n")[0]}`); } finally { await ctx.close(); }
@@ -305,7 +352,9 @@ async function closedStore(code) {
 
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
-  const served = await (await fetch(`${PROD}/api/signup/control?action=config&nocache=${Date.now()}`)).json();
+  const served = SERVED = await (await fetch(`${PROD}/api/signup/control?action=config&nocache=${Date.now()}`)).json();
+  CONCEPT = FORCE || served.live.current;
+  console.log(`Experience: ${CONCEPT}${FORCE ? " (forced in the test browser; Control runs " + served.live.current + ")" : ""}`);
   const stores = Object.entries(MARKETS).filter(([, m]) => !onlyStores.length || onlyStores.includes(m.market));
   for (const [, m] of stores) if (!(served.live.on && served.live.markets[m.market])) console.log(`NOTE ${m.market} is not switched on for live in Control`);
   const want = (s) => !onlyScen.length || onlyScen.includes(s);

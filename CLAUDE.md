@@ -1807,6 +1807,20 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   every market; then Swipe match, then Pack & ship, each getting its design pass only when its turn comes - all three
   at Logo studio's level would have been needed for a fair A/B. "Worn out" = confirmed signups per exposure 30%+ under
   its own first four weeks, two weeks running (README). A visitor on a retired experience gets CURRENT next page.
+- **The New Year sale runs live in all 18 markets since 2026-12-10 08:30 UTC** (the user: "vi skal i sign up lab have
+  skiftet ud. VI skal have new year sale totalt klar"): Control `{ type: "current", env: "live", concept:
+  "new-year-sale" }`, reach and Insert popups unchanged, the stores saw it in 3 s. It needs no switch back: after
+  3 January (`rules.inSeason`, the visitor's own date) the runtime gives way to the file's `CURRENT`, Logo studio, by
+  itself - the sale starts 4 January. The fireworks over the store after a signup (`finale()`) were removed the same
+  morning at the user's word; the seal striking twelve is all a signup does. Checked before the switch, the card forced
+  in the test browser only: `consent-check.js new-year-sale` 54/54, `permission-live-check.js` 0 problems, one real
+  TEST-list signup (`E2E_ONLY=new-year-sale klaviyo-e2e.js`, profile deleted), and `live-flow-check.js
+  --concept=new-year-sale` on the real stores, 18 markets: signup on desktop/iPhone/Android, close -> teaser on the
+  next page, excluded pages, Klaviyo failing, Firefox, tablet. After the switch the same check without forcing.
+  `live-flow-check.js` now drives whichever experience Control runs; measure the card only after it has slid in and
+  lifted clear of the cookie button (~1.2 s), or it reads up to 28 px below the view. **A close of Logo studio holds the
+  card back** for its cool-down (14/45/120 days, `eligibility` counts closes across experiences): ~55,000 Logo studio
+  closes 27/11-9/12.
 - **Staging first** (2026-10-30, the user: "Jeg vil teste det hele på staging først", live dropped for now). Wexo
   put the line on `westpack-staging.wexohosting.com` (basic auth; ask the user). A host in `STAGING_HOSTS`
   (`signup/core/markets.js`) runs as live whatever `LIVE` says, but forces test mode: TEST list, `env=test` tracking,
