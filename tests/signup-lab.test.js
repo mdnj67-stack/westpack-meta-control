@@ -108,7 +108,9 @@ test("checkout, cart, account, newsletter page, sale and outlet pages are exclud
   for (const p of ["/eur_eu_ger/checkout/", "/dkk_dk_den/checkout/cart/", "/gbp_uk_eng/customer/account/login/", "/eur_eu_fra/newsletter-signup",
     "/dkk_dk_den/sale.html", "/eur_eu_ger/sale/jewellery-boxes.html", "/nok_no_nor/smykkeesker/outlet-jewellery-boxes.html", "/pln_pl_pol/pudelka-na-bizuterie/outlet-jewellery-boxes.html",
     // the lapsed-customer survey: a popup there took the keyboard from the answer being written (23/11)
-    "/eur_eu_cze/customer-survey-2026", "/dkk_dk_den/customer-survey-2026", "/eur_eu_cze/customer-survey", "/dkk_dk_den/customer-survey/"]) {
+    "/eur_eu_cze/customer-survey-2026", "/dkk_dk_den/customer-survey-2026", "/eur_eu_cze/customer-survey", "/dkk_dk_den/customer-survey/",
+    // Magento's search results (2026-12-10: "/search" alone let the card stand over them)
+    "/dkk_dk_den/catalogsearch/result/", "/eur_eu_ger/catalogsearch/result/index/"]) {
     assert.equal(R.isExcludedPath(p), true, p);
   }
   for (const p of ["/dkk_dk_den/", "/eur_eu_ger/schmuckschachteln.html", "/gbp_uk_eng/jewellery-boxes/cardboard-jewellery-boxes/boston.html"]) assert.equal(R.isExcludedPath(p), false, p);
@@ -551,6 +553,19 @@ test("a New Year card left open stands on the next page until the visitor closes
   // margins (reduced motion strips transforms), and a lift clear of the cookie button moves its foot by the whole lift
   assert.match(ny, /\.wps:not\(\[data-device="desktop"\]\)\[data-concept="new-year-sale"\] \.wps-dialog \{\r?\n  left: 12px; right: 12px; width: auto; max-width: 440px; margin: auto; height: max-content;\r?\n  top: env\(safe-area-inset-top, 0px\); bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 2 \* var\(--wps-lift, 0px\)\);/, "a phone's card in the middle of the view");
   assert.ok(ny.indexOf(".ny.is-carried .ny-seal") < ny.indexOf(".ny.is-done .ny-seal"), "a signup on a carried card still strikes twelve");
+});
+
+test("found in the hard test of 2026-12-10: known visitors, blocked storage and a short desktop view", () => {
+  const shell = fs.readFileSync(path.join(ROOT, "signup", "westpack-signup.js"), "utf8");
+  // klaviyo.js arrives after the boot asked: Klaviyo is asked again right before the card, a peek or a teaser shows
+  assert.match(shell, /async function knownNow\(\) \{\r?\n    if \(!knownToKlaviyo\) knownToKlaviyo = await klaviyoIdentified\(\);/);
+  assert.match(shell, /async function go\(trigger\) \{[^\n]*!\(await knownNow\(\)\) && !isOpen\) open\(trigger\); \}/, "the card");
+  assert.match(shell, /if \(!\(await knownNow\(\)\)\) showPeek\(\);/, "the peek");
+  assert.match(shell, /if \(!\(await knownNow\(\)\)\) showTeaser\(\);/, "the teaser");
+  // a browser that cannot remember a close is left alone, before anything is drawn or counted
+  assert.match(shell, /if \(OPTS\.mode !== "preview" && !OPTS\.storePreview && !storageWorks\(\)\) return;\r?\n    state = R\.parseState/);
+  const ny = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.css"), "utf8");
+  assert.match(ny, /max-height: calc\(100dvh - 40px - var\(--wps-lift, 0px\)\)/, "the desktop card's height leaves room for its lift");
 });
 
 test("the funnel: a card carried to the next page is the same exposure, not a new one", () => {

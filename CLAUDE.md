@@ -1843,6 +1843,24 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   motion strips the dialog's transforms; the cookie-button lift counts twice at the foot so the card's foot moves by the
   whole lift. Typing still pins its foot on the keyboard (`is-kb`). `live-flow-check.js` fails a phone card more than 6 %
   of the view off centre.
+- **The hard test of 2026-12-10** (the user: "lav en hardcore test kørslen på hele setuppet"): live-flow 131/131,
+  consent 54/54, permission 18/18, teaser fit, Control (reach 18, every Insert popup down), plus scenarios the tools do
+  not cover in `tmp/playwright-runner/nys-hardcore.js` (gitignored; `LOCAL=1` runs this checkout's runtime): the season's
+  end by the visitor's clock, Control down or answering nonsense, blocked storage, cookies declined, screen reader and
+  keyboard, 200/400 % zoom, Klaviyo 8 s slow, CPU, page types, desktop Safari, back/forward, a visitor Klaviyo knows.
+  Four defects came out of it and were fixed: **Klaviyo is asked again right before anything shows** (`knownNow`) -
+  klaviyo.js reaches 17 stores through Tag Manager ~1.8 s in, after the boot asked at ~0.5 s, so identified visitors
+  were shown the card; **a browser that refuses storage is left alone** (`storageWorks`) - it could not keep a close, so
+  the card came back on every page; **search results are excluded** - `/\/search/` never matched Magento's
+  `/catalogsearch/result/`; **the desktop card's height leaves room for the cookie lift** - at 720 x 450 its band was
+  cut off. Not defects: CPU on a phone is the store's own (no animation runs there once the card is up; the first
+  measurement was the page still loading under 4x throttling), and the desktop card adds ~4 points of main thread.
+  **Intercept Klaviyo with `/a\.klaviyo\.com\/client\//`**: the runtime calls `client/subscriptions?company_id=` with no
+  slash before the query, so a pattern ending `subscriptions\/` let three test addresses through to the DK list (deleted
+  the same hour with a data-privacy deletion job). **9 December was robot traffic**: 22,400 extra desktop exposures spread
+  evenly over all 18 markets, closed with Escape (16,419 against ~180 a normal day), no signups - leave the day out when
+  judging Logo studio (0.64 % signups per exposure without it, 0.44 % with it). **17 of 18 stores still carried the tag
+  without `async`** on 10/12 (only DK had it back).
 - **Staging first** (2026-10-30, the user: "Jeg vil teste det hele på staging først", live dropped for now). Wexo
   put the line on `westpack-staging.wexohosting.com` (basic auth; ask the user). A host in `STAGING_HOSTS`
   (`signup/core/markets.js`) runs as live whatever `LIVE` says, but forces test mode: TEST list, `env=test` tracking,

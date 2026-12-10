@@ -79,6 +79,15 @@
     remove(key) { try { window[kind].removeItem(key); } catch (e) { /* ignore */ } },
   });
   const local = storage("localStorage"), sess = storage("sessionStorage");
+  function storageWorks() {
+    try {
+      const k = "wps:probe";
+      localStorage.setItem(k, "1"); sessionStorage.setItem(k, "1");
+      const ok = localStorage.getItem(k) === "1" && sessionStorage.getItem(k) === "1";
+      localStorage.removeItem(k); sessionStorage.removeItem(k);
+      return ok;
+    } catch (e) { return false; }
+  }
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -624,6 +633,14 @@
     });
   }
 
+  // klaviyo.js comes with Tag Manager after the cookie banner, on 17 stores about 1.8 s into the page, while the boot
+  // asks at about 0.5 s - so someone Klaviyo knows was shown the card there (found 2026-12-10). Asked again right before
+  // anything is shown; on a store page that has it by then, the answer is quick.
+  async function knownNow() {
+    if (!knownToKlaviyo) knownToKlaviyo = await klaviyoIdentified();
+    return knownToKlaviyo;
+  }
+
   // ---------- triggers ----------
   function arm() {
     const s = session();
@@ -633,11 +650,11 @@
       const t0 = now();
       const timer = setTimeout(() => go("delay"), plan.delayMs);
       const onLeave = (e) => { if (e.clientY <= 0 && !e.relatedTarget && now() - t0 > 4000) go("exit"); };
-      function go(trigger) { clearTimeout(timer); document.removeEventListener("mouseout", onLeave); if (!isOpen && !session().shown) open(trigger); }
+      async function go(trigger) { clearTimeout(timer); document.removeEventListener("mouseout", onLeave); if (!isOpen && !session().shown && !(await knownNow()) && !isOpen) open(trigger); }
       if (plan.exitIntent) document.addEventListener("mouseout", onLeave);
     } else {
       let fired = false;
-      const fire = () => { if (fired) return; fired = true; window.removeEventListener("scroll", onScroll); clearTimeout(timer); showPeek(); };
+      const fire = async () => { if (fired) return; fired = true; window.removeEventListener("scroll", onScroll); clearTimeout(timer); if (!(await knownNow())) showPeek(); };
       const onScroll = () => { const h = document.documentElement; if ((h.scrollTop + innerHeight) / Math.max(1, h.scrollHeight) > plan.scrollRatio + 0.4 || h.scrollTop / Math.max(1, h.scrollHeight - innerHeight) > plan.scrollRatio) fire(); };
       const timer = setTimeout(fire, plan.delayMs);
       window.addEventListener("scroll", onScroll, { passive: true });
@@ -681,6 +698,9 @@
     const runs = side && R.CONCEPT_IDS.includes(side.current) && R.inSeason(side.current, new Date()) ? side.current : "";
     const weights = runs ? { [runs]: 1 } : market && market.concepts;
     if (!market || (!(on && market.enabled) && OPTS.mode !== "preview" && !OPTS.storePreview)) return;
+    // A browser that refuses storage (every cookie blocked) cannot keep a close or a showing, so the card came back on
+    // every page however often it was closed (found 2026-12-10). Such a visitor is left alone; a ?wps= look still opens.
+    if (OPTS.mode !== "preview" && !OPTS.storePreview && !storageWorks()) return;
     state = R.parseState(local.get(R.STATE_KEY));
     reducedMotion = Boolean(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     device = R.deviceClass(innerWidth, Boolean(window.matchMedia && matchMedia("(pointer: coarse)").matches));
@@ -717,7 +737,7 @@
     // the card stays away for its cool-down; a teaser left by the last close stands in the corner meanwhile
     if (!teaserOk()) return;
     while (consentBannerOpen()) await new Promise((r) => setTimeout(r, 1000));
-    setTimeout(showTeaser, 1500);
+    setTimeout(async () => { if (!(await knownNow())) showTeaser(); }, 1500);
   }
 
   // Leaving the page with a standing card open hands the exposure on to the next page ("carried"); a dialog left open,

@@ -16,12 +16,14 @@
 }
 .wps[data-concept="new-year-sale"] .wps-dialog {
   left: 24px; right: auto; top: auto; bottom: calc(24px + var(--wps-lift, 0px)); width: 384px; margin: 0;
-  max-height: calc(100vh - 32px); overflow: hidden auto; border-radius: 16px; padding-bottom: 0;
+  /* 24 px under it, the cookie button's lift, 16 px over it: a short or zoomed view (a laptop at 200 %, 720 x 450) cut
+     the band off at the top when the lift was left out (found 2026-12-10) */
+  max-height: calc(100vh - 40px - var(--wps-lift, 0px)); overflow: hidden auto; border-radius: 16px; padding-bottom: 0;
   background: #fff; box-shadow: 0 22px 54px rgba(120, 6, 10, 0.22), 0 2px 6px rgba(16, 24, 40, 0.08), 0 0 0 1px rgba(16, 24, 40, 0.06);
   transform: translateY(28px) scale(0.98); opacity: 0; visibility: hidden;
   transition: transform 460ms var(--wps-ease-out), opacity 240ms ease, visibility 0s linear 460ms;
 }
-@supports (height: 100dvh) { .wps[data-concept="new-year-sale"] .wps-dialog { max-height: calc(100dvh - 32px); } }
+@supports (height: 100dvh) { .wps[data-concept="new-year-sale"] .wps-dialog { max-height: calc(100dvh - 40px - var(--wps-lift, 0px)); } }
 .wps.is-open[data-concept="new-year-sale"] .wps-dialog {
   transform: none; opacity: 1; visibility: visible; transition: transform 560ms var(--wps-ease-out), opacity 320ms ease, visibility 0s;
 }

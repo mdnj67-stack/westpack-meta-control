@@ -23,7 +23,8 @@
   // (those belong to the "Always on sale" flyout). Outlet pages are named outlet-*.html in every store, and every
   // sale page sits under sale/ or is sale.html, whatever language the rest of the path is in.
   const EXCLUDED_PATHS = [/\/checkout/i, /\/onestepcheckout/i, /\/cart(\/|\.html|$)/i, /\/customer\/account/i,
-    /\/wishlist/i, /\/newsletter-signup/i, /\/sale\.html/i, /\/sale\//i, /\/outlet-/i, /\/search/i,
+    // Magento's search results are /catalogsearch/result/: "/search" alone never matched them (found 2026-12-10)
+    /\/wishlist/i, /\/newsletter-signup/i, /\/sale\.html/i, /\/sale\//i, /\/outlet-/i, /\/(catalog)?search/i,
     // the lapsed-customer survey (templates/customer-feedback-survey): a popup there takes the keyboard from an answer.
     // The page was …/customer-survey-2026, and since 25/11 …/customer-survey; this covers both. The new-customer
     // survey (templates/new-customer-survey, …/new-customer-survey-2026) is kept clear for the same reason.
