@@ -547,6 +547,9 @@ test("a New Year card left open stands on the next page until the visitor closes
   assert.match(css, /\.wps\.is-carried \.wps-dialog \{ transition: none !important; \}/, "no slide in on the next page");
   const ny = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.css"), "utf8");
   assert.match(ny, /\.ny\.is-carried \.ny-seal, \.ny\.is-carried \.ny-bit \{ animation: none; \}/, "no second stamp and no confetti");
+  // the user, 2026-12-10: on a phone the card stood on the browser's toolbar - it sits in the middle, centred by its
+  // margins (reduced motion strips transforms), and a lift clear of the cookie button moves its foot by the whole lift
+  assert.match(ny, /\.wps:not\(\[data-device="desktop"\]\)\[data-concept="new-year-sale"\] \.wps-dialog \{\r?\n  left: 12px; right: 12px; width: auto; max-width: 440px; margin: auto; height: max-content;\r?\n  top: env\(safe-area-inset-top, 0px\); bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 2 \* var\(--wps-lift, 0px\)\);/, "a phone's card in the middle of the view");
   assert.ok(ny.indexOf(".ny.is-carried .ny-seal") < ny.indexOf(".ny.is-done .ny-seal"), "a signup on a carried card still strikes twelve");
 });
 

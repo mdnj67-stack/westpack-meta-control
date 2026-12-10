@@ -205,6 +205,10 @@ async function signup(code, m, mode, opts = {}) {
       if (lay.locked) bad("the store's scrolling is locked");
       if (lay.top < 0 || lay.bottom > lay.vh + 1) bad(`the card leaves the view (${Math.round(lay.top)}..${Math.round(lay.bottom)} of ${lay.vh})`);
       if (lay.h > lay.vh * 0.75) bad(`the card takes ${Math.round(100 * lay.h / lay.vh)} % of the view's height`);
+      // a phone or tablet: in the middle of the view, not on the browser's toolbar at the foot (the user, 2026-12-10)
+      const off = (lay.top + lay.bottom) / 2 - lay.vh / 2;
+      if (mode !== "desktop" && mode !== "firefox" && Math.abs(off) > lay.vh * 0.06) bad(`the card is not in the middle of the view (${Math.round(off)} px off)`);
+      r.card += ` at ${Math.round(lay.top)}..${Math.round(lay.bottom)}`;
     }
     // an invalid address sends nothing
     await input.fill("ikke-en-mail");

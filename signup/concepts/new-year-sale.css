@@ -4,6 +4,7 @@
    #449A0F for the thank-you. The life, New Year rather than Christmas: a midnight band with a glow of the store's red
    from below, stars and fireworks bursting in gold, red and white, the logo on a white tab in it; a gold foil seal with
    a clock at five to midnight stamped over the band's edge, sparkler sparks round it, and a pop of confetti as it lands.
+   The card sits bottom left on a computer and in the middle of a phone's view.
    Closed, it leaves a teaser in the corner: a small midnight tab with the seal and one line, one tap back to the card. It sits bottom left on a computer and at the foot of a phone, the
    store usable around it (the shell's non-modal card), under the store's cookie button and lifted clear of it. */
 
@@ -214,10 +215,18 @@
 .ny .ny-done-title { font-family: var(--wps-ui); font-weight: 700; font-variation-settings: normal; font-size: 22px; letter-spacing: -0.02em; margin: 0 0 2px; color: var(--ny-ink); }
 .ny-done-line { margin: 0; font-size: 14.5px; color: var(--ny-body); }
 
-/* ---- a phone or tablet: the card at the foot of the view, the width of the view less a margin ---- */
+/* ---- a phone or tablet: the card in the middle of the view, the width of the view less a margin ----
+   The user, 2026-12-10: at the foot it sat on the browser's toolbar ("i bunden af skærmen lige over værktøjslinjen.
+   Kan den rykkes op midt på"). Centred by its margins, not a transform, so the slide-in and reduced motion (which strips
+   transforms) keep it there. A lift clear of the cookie button (a phone on its side) counts twice at the foot, so the
+   card's foot moves up by the whole lift, and the card gets shorter by it rather than leave the top of the view. */
 .wps:not([data-device="desktop"])[data-concept="new-year-sale"] .wps-dialog {
-  left: 12px; right: 12px; width: auto; max-width: 440px; margin: 0 auto;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--wps-lift, 0px));
+  left: 12px; right: 12px; width: auto; max-width: 440px; margin: auto; height: max-content;
+  top: env(safe-area-inset-top, 0px); bottom: calc(env(safe-area-inset-bottom, 0px) + 2 * var(--wps-lift, 0px));
+  max-height: calc(100vh - 32px - 2 * var(--wps-lift, 0px));
+}
+@supports (height: 100dvh) {
+  .wps:not([data-device="desktop"])[data-concept="new-year-sale"] .wps-dialog { max-height: calc(100dvh - 32px - 2 * var(--wps-lift, 0px)); }
 }
 :where(.wps:not([data-device="desktop"])) .ny-band { height: 54px; padding: 0 52px 0 16px; }
 /* a phone: one round of fireworks as the card arrives, then the sky stands still */

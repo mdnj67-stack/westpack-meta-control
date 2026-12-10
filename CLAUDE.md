@@ -1837,6 +1837,12 @@ field prints onto a shipping label). One runtime, `signup/westpack-signup.js`, l
   Same day the English headline "Hear when the New Year sale starts" became "Get notified when ..." (and "We'll write"
   "We'll email you"). **A teaser line must fit its two lines on an iPhone SE** (375 x 667, the only phone that cut
   them): en, es, pt and fi were cut off with "..." from launch; `tools/signup/teaser-fit.js` checks every market.
+  **On a phone or tablet the card stands in the middle of the view** (the user, same day: at the foot it sat "lige over
+  værktøjslinjen. Kan den rykkes op midt på"), like Logo studio's centred popup; the teaser stays at the foot. It is
+  centred by its margins (`top`/`bottom` + `margin: auto` + `height: max-content`), not a transform, because reduced
+  motion strips the dialog's transforms; the cookie-button lift counts twice at the foot so the card's foot moves by the
+  whole lift. Typing still pins its foot on the keyboard (`is-kb`). `live-flow-check.js` fails a phone card more than 6 %
+  of the view off centre.
 - **Staging first** (2026-10-30, the user: "Jeg vil teste det hele på staging først", live dropped for now). Wexo
   put the line on `westpack-staging.wexohosting.com` (basic auth; ask the user). A host in `STAGING_HOSTS`
   (`signup/core/markets.js`) runs as live whatever `LIVE` says, but forces test mode: TEST list, `env=test` tracking,
