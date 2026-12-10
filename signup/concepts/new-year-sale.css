@@ -254,8 +254,3 @@
 .wps[data-reduced="true"] .ny-form .wps-btn-primary::after { display: none; }
 .wps[data-reduced="true"] .ny-check-path { stroke-dashoffset: 0; }
 
-/* ---- midnight over the store after a signup (finale() in new-year-sale.js): the night falls, the canvas carries the
-   fireworks, and the light comes back; under the card, over the store, never in the way ---- */
-.ny-finale {
-  position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0;
-}

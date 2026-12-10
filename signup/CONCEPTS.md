@@ -154,16 +154,10 @@ vi lige er totalt ovre det her bf" – som en selvstændig oplevelse ("en specif
   fyldes en ring af guldlys om seglet med uret for hvert bogstav, og minutviseren tikker et helt minut ad gangen fra fem
   i tolv; er adressen hel, står den på et minut i tolv, og ringen er lukket og gløder. (Først flyttede viseren sig en
   grad pr. bogstav, og brugeren så intet: "Der sker ikke noget med uret når jeg skriver". En bevægelse skal kunne ses i
-  Lab'ens 66 %.) Selve
-  tilmeldingen slår tolv: viserne går op, og – kun når Klaviyo har taget imod – falder natten over butikken i et par
-  sekunder, en raket stiger fra seglet, springer ud, og gnisterne flyver ud og lægger sig som butikkens eget logo (mærket
-  i butikkens rød, navnet i hvidguld), står og falder som glimmer, før lyset kommer tilbage (~3,9 s, `finale()`). Det
-  ligger under kortet og over butikken med `pointer-events: none`, så intet på siden er i vejen, og fjerner sig selv; ved
-  "reduceret bevægelse" sker kun viserne. Logoet er butikkens egne stier fra `assets/brand/westpack-logo.svg`, kopieret
-  ind i koden, fordi et lærred ikke må aflæse et billede fra et andet domæne (en test holder dem ens). Målt: 60 billeder
-  i sekundet på computer og telefon; en telefon på en fjerdedel af CPU'en holder medianen med enkelte tunge billeder.
-  Kortets egen konfetti ved tilmelding er taget ud – det her erstatter den. Playwrights skærmbilleder viser natten
-  lysere, end den er; mål pixlen (hvid side under natten: ca. 72,73,83).
+  Lab'ens 66 %.) Selve tilmeldingen slår tolv på seglet: viserne går op, og seglet slår – det er alt, hvad en tilmelding
+  gør. **Fyrværkeriet over butikken efter tilmelding er fjernet** (10/12, brugeren: "Den der animation efter sign up med
+  fyrværkeri skal vi slette"): før det faldt natten over siden i ~3,9 s, og gnister skrev logoet (`finale()`, et lærred
+  over butikken). Det kommer ikke tilbage; fyrværkeriet i kortets eget bånd er uændret.
 - **Cookie-knappen kan komme efter kortet** (DE, computer, 30/11): kortet lå over Cookie Informations knap én gang ud af
   fem, fordi knappen dukkede op, efter kortet havde målt. Kortet måler nu igen hvert sekund, mens det er fremme, og
   løfter sig fri inden for et sekund (prøvet ved at tage knappen ud og sætte den ind igen).

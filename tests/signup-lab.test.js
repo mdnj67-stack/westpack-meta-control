@@ -437,7 +437,7 @@ test("new year sale: a card that leaves the store usable, nothing before the ema
   // the user, 2026-11-30: "den her pop up virker meget stor ... knapt så intrusive"
   const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
   assert.match(src, /registerConcept\("new-year-sale", \{[^}]*modal: false[^}]*\}\)/, "it opens as a non-modal card");
-  assert.match(src, /return \{ initialFocus: null[,}]/, "it takes no focus when it arrives");
+  assert.match(src, /return \{ initialFocus: null[ ,}]/, "it takes no focus when it arrives");
   assert.match(src, /const ask = el\("div", \{ class: "ny-ask" \}[\s\S]*?el\("div", \{ class: "ny-form[^"]*" \}, \[form\.form\]\)/);
   assert.doesNotMatch(src, /checked:\s*true|"checked"/, "nothing pre-ticked");
   // the band says what it is - the store's newsletter - on every device
@@ -540,25 +540,19 @@ test("an experience with a teaser has one small card: the old phone card is the 
   assert.match(view, /\$\{previewHasTeaser\(\) \? "" : `<button[^`]*data-preview-open="peek">Phone card first<\/button>`\}/);
 });
 
-test("new year sale: the clock counts down as the address is typed, and midnight over the store only after a signup", () => {
+test("new year sale: the clock counts down as the address is typed, and a signup strikes twelve on the seal - no fireworks over the store", () => {
   // the user, 2026-11-30: "kan vi udvikle mere på det. Altså kan vi gøre noget sygt"
   const src = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.js"), "utf8");
   // typing moves the minute hand from five to midnight towards twelve; nothing is sent while typing
   assert.match(src, /form\.input\.addEventListener\("input", \(\) => \{[\s\S]*?seal\.style\.setProperty\("--p", p\.toFixed\(3\)\);[\s\S]*?hands\.min\.style\.transform = `rotate\(\$\{-30 \+ 6 \* minute\}deg\)`/, "a ring that fills, and a hand that ticks whole minutes");
-  // the finale runs from done(), which only the signup form's onSuccess calls - never before Klaviyo accepted
+  // done() runs only from the signup form's onSuccess - never before Klaviyo accepted
   assert.match(src, /ctx\.signupForm\(\{ compact: true, onSuccess: \(\) => done\(\) \}\)/);
-  assert.match(src, /function done\(\) \{[\s\S]*?if \(!ctx\.reducedMotion\) \{[\s\S]*?stopFinale = finale\(ctx,/, "reduced motion gets no finale");
-  assert.equal((src.match(/= finale\(ctx,/g) || []).length, 1, "one place starts it");
-  // it removes itself, and goes with the card if the card goes first
-  assert.match(src, /setTimeout\(end, FINALE_MS \+ 400\)/);
-  assert.match(src, /return \{ initialFocus: null, destroy: \(\) => stopFinale\(\) \}/);
-  // the logo is the store's own: the paths match the SVG file, mark in red, name in white gold
-  const svg = fs.readFileSync(path.join(ROOT, "signup", "assets", "brand", "westpack-logo.svg"), "utf8");
-  const files = [...svg.matchAll(/<path d="([^"]+)"/g)].length;
-  const copied = (src.match(/\{"red":(true|false),"d":"M/g) || []).length;
-  assert.equal(copied, files, "every path of the store's logo");
+  // the user, 2026-12-10: "Den der animation efter sign up med fyrværkeri skal vi slette" - the night over the store and
+  // the logo written in sparks are gone; the hands going to twelve on the seal is all a signup does
+  assert.doesNotMatch(src, /finale|getContext\("2d"\)|requestAnimationFrame/, "no canvas fireworks after a signup");
   const css = fs.readFileSync(path.join(ROOT, "signup", "concepts", "new-year-sale.css"), "utf8");
-  assert.match(css, /\.ny-finale \{[^}]*pointer-events: none/, "nothing on the store is ever in its way");
+  assert.doesNotMatch(css, /\.ny-finale/);
+  assert.match(css, /\.ny\.is-done \.ny-hand-hour, \.ny\.is-done \.ny-hand-min \{ transform: rotate\(0deg\); \}/, "the hands still go to twelve");
 });
 
 test("the Lab's Preview can play a signup: only for an experience marked playable, and only ever as a dry run", () => {
