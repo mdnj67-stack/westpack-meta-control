@@ -1,0 +1,10 @@
+{
+  "family": "Paris",
+  "ref": "0/0/00230010102_1710524062_1.jpg",
+  "entries": [
+  ],
+  "skipped": [
+    {"sku":"00230010102","model":"00230010-55x55x38","p":"0/0/00230010102_1710524062_1.jpg","placement":"OUTSIDE_LID","reason":"review 2026-12-11: not clean at full size with the current engine (the rolled rim's texture pasted into the patch as light dashes, and the cleaning square's corners reach the rim: a light blob at the back, the rim smeared at the front; engineIssues B/C); kept here (quad/face/max/inset) - move back to entries as ok only once the engine cleans a round lid and a full-size check passes","quad":[[0.1868,0.1797],[0.8233,0.1797],[0.808,0.5165],[0.1716,0.5165]],"face":[55,55],"max":[35,35],"inset":0.15},
+    {"sku":"00230060102","model":"00230060-100x100x38","p":"0/0/00230060102_1710512774_1_1.jpg","placement":"OUTSIDE_LID","reason":"review 2026-12-11: not clean at full size with the current engine (the rolled rim's texture pasted into the patch as light dashes, a light mark above the name; engineIssues B/C); kept here (quad/face/max/inset) - move back to entries as ok only once the engine cleans a round lid and a full-size check passes","quad":[[0.0876,0.1877],[0.8937,0.1877],[0.8875,0.5976],[0.0814,0.5976]],"face":[100,100],"max":[75,75],"inset":0.17}
+  ]
+}

@@ -175,8 +175,14 @@ async function main() {
     const p = print();
     const own = (photos[s.sku] || []).find((e) => e.placement === p.placement);
     if (own) return { entry: own, standIn: null };
+    // no photo of its own: the closest one there is - the same colour in another size, then the same size in another
+    // colour, then any of the family's photos with this print placement (labelled either way)
     const list = familyPhotos.get(s.family) || [];
-    const same = list.find((e) => e.placement === p.placement) || list[0];
+    const placed = list.filter((e) => e.placement === p.placement);
+    const pool = placed.length ? placed : list;
+    const label = variant().label;
+    const labelOf = (e) => (e.model.variants.find((x) => x.sku === e.sku) || {}).label;
+    const same = pool.find((e) => labelOf(e) === label) || pool.find((e) => e.model.id === s.modelId) || pool[0];
     if (!same) return { entry: null, standIn: null };
     const v = same.model.variants.find((x) => x.sku === same.sku);
     return { entry: same, standIn: `${shortName(same.model).toLowerCase()} i ${v.desc.split("/")[0].trim().toLowerCase()}` };

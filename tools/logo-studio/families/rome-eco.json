@@ -1,0 +1,707 @@
+{
+  "family": "Rome ECO",
+  "ref": "3/0/30240060102_1716543591_1.jpg",
+  "entries": [
+    {
+      "sku": "30240000582",
+      "model": "30240000-49x49x34",
+      "p": "3/0/30240000582_1716543342_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "ok",
+      "quad": [
+        [
+          0.005,
+          0.13
+        ],
+        [
+          0.7405,
+          0.008
+        ],
+        [
+          0.9801,
+          0.4343
+        ],
+        [
+          0.2047,
+          0.5681
+        ]
+      ],
+      "face": [
+        49,
+        49
+      ],
+      "max": [
+        40,
+        40
+      ],
+      "score": 0.998,
+      "note": "clean at full size",
+      "manual": true
+    },
+    {
+      "sku": "30240001582",
+      "model": "30240000-49x49x34",
+      "p": "3/0/30240001582_1716543361_1_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0056,
+          0.1408
+        ],
+        [
+          0.7319,
+          0.011
+        ],
+        [
+          0.9835,
+          0.4405
+        ],
+        [
+          0.212,
+          0.5799
+        ]
+      ],
+      "face": [
+        49,
+        49
+      ],
+      "max": [
+        40,
+        40
+      ],
+      "score": 1.054,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240003582",
+      "model": "30240000-49x49x34",
+      "p": "3/0/30240003582_1716543384_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0036,
+          0.1331
+        ],
+        [
+          0.7373,
+          0.0108
+        ],
+        [
+          0.9818,
+          0.4352
+        ],
+        [
+          0.2156,
+          0.5745
+        ]
+      ],
+      "face": [
+        49,
+        49
+      ],
+      "max": [
+        40,
+        40
+      ],
+      "score": 1.102,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240004582",
+      "model": "30240000-49x49x34",
+      "p": "3/0/30240004582_1716543402_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0055,
+          0.1311
+        ],
+        [
+          0.7402,
+          0.0087
+        ],
+        [
+          0.9797,
+          0.434
+        ],
+        [
+          0.2046,
+          0.5665
+        ]
+      ],
+      "face": [
+        49,
+        49
+      ],
+      "max": [
+        40,
+        40
+      ],
+      "score": 1.024,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240007582",
+      "model": "30240000-49x49x34",
+      "p": "3/0/30240007582_1716543419_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0026,
+          0.1279
+        ],
+        [
+          0.7472,
+          0.0075
+        ],
+        [
+          0.9808,
+          0.4334
+        ],
+        [
+          0.2023,
+          0.5673
+        ]
+      ],
+      "face": [
+        49,
+        49
+      ],
+      "max": [
+        40,
+        40
+      ],
+      "score": 1.095,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240040302",
+      "model": "30240047-64x64x26",
+      "p": "3/0/30240040302_1716543463_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "ok",
+      "corners": [
+        [
+          1.5,
+          21.5
+        ],
+        [
+          72,
+          9.5
+        ],
+        [
+          97,
+          51.5
+        ],
+        [
+          22.5,
+          65
+        ]
+      ],
+      "quad": [
+        [
+          0.0163,
+          0.2178
+        ],
+        [
+          0.7279,
+          0.0917
+        ],
+        [
+          0.9833,
+          0.5093
+        ],
+        [
+          0.2262,
+          0.6525
+        ]
+      ],
+      "face": [
+        64,
+        64
+      ],
+      "max": [
+        50,
+        50
+      ],
+      "note": "own closed-lid photo (the transferred one was an open drawer); corners read by hand off the grid and refined; clean at full size",
+      "manual": true
+    },
+    {
+      "sku": "30240040582",
+      "model": "30240047-64x64x26",
+      "p": "3/0/30240040582_1716543484_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.005,
+          0.2041
+        ],
+        [
+          0.7379,
+          0.0868
+        ],
+        [
+          0.9837,
+          0.5203
+        ],
+        [
+          0.2001,
+          0.6553
+        ]
+      ],
+      "face": [
+        64,
+        64
+      ],
+      "max": [
+        50,
+        50
+      ],
+      "score": 1.003,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240041582",
+      "model": "30240047-64x64x26",
+      "p": "3/0/30240041582_1716543505_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0059,
+          0.2119
+        ],
+        [
+          0.7298,
+          0.089
+        ],
+        [
+          0.9861,
+          0.5227
+        ],
+        [
+          0.2048,
+          0.6666
+        ]
+      ],
+      "face": [
+        64,
+        64
+      ],
+      "max": [
+        50,
+        50
+      ],
+      "score": 1.191,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240043582",
+      "model": "30240047-64x64x26",
+      "p": "3/0/30240043582_1716543530_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.005,
+          0.2101
+        ],
+        [
+          0.7365,
+          0.091
+        ],
+        [
+          0.987,
+          0.5228
+        ],
+        [
+          0.202,
+          0.6561
+        ]
+      ],
+      "face": [
+        64,
+        64
+      ],
+      "max": [
+        50,
+        50
+      ],
+      "score": 1.173,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240044582",
+      "model": "30240047-64x64x26",
+      "p": "3/0/30240044582_1716543549_1_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0055,
+          0.2106
+        ],
+        [
+          0.7367,
+          0.0882
+        ],
+        [
+          0.9841,
+          0.519
+        ],
+        [
+          0.2003,
+          0.6592
+        ]
+      ],
+      "face": [
+        64,
+        64
+      ],
+      "max": [
+        50,
+        50
+      ],
+      "score": 1.011,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240047582",
+      "model": "30240047-64x64x26",
+      "p": "3/0/30240047582_1716543571_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0046,
+          0.2145
+        ],
+        [
+          0.7261,
+          0.0914
+        ],
+        [
+          0.9842,
+          0.5115
+        ],
+        [
+          0.2133,
+          0.6539
+        ]
+      ],
+      "face": [
+        64,
+        64
+      ],
+      "max": [
+        50,
+        50
+      ],
+      "score": 1.152,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240060102",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240060102_1716543591_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "ok",
+      "quad": [
+        [
+          0.0049,
+          0.2388
+        ],
+        [
+          0.7221,
+          0.1238
+        ],
+        [
+          0.9849,
+          0.5429
+        ],
+        [
+          0.1986,
+          0.68
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "note": "the family's measured reference; carried onto itself the face differs from the stored reference by 0.1 %"
+    },
+    {
+      "sku": "30240060302",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240060302_1716543613_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "corners": [
+        [
+          1.5,
+          25
+        ],
+        [
+          71,
+          12.5
+        ],
+        [
+          99.5,
+          53
+        ],
+        [
+          21.5,
+          67
+        ]
+      ],
+      "quad": [
+        [
+          0.0117,
+          0.2433
+        ],
+        [
+          0.7155,
+          0.1252
+        ],
+        [
+          0.9896,
+          0.531
+        ],
+        [
+          0.2204,
+          0.6812
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands; own closed-lid photo, corners read by hand and refined"
+    },
+    {
+      "sku": "30240060582",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240060582_1716543633_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0095,
+          0.2499
+        ],
+        [
+          0.7156,
+          0.1238
+        ],
+        [
+          0.9861,
+          0.5367
+        ],
+        [
+          0.2126,
+          0.6837
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "score": 1.075,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240061582",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240061582_1716543654_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "ok",
+      "quad": [
+        [
+          0.005,
+          0.2388
+        ],
+        [
+          0.7218,
+          0.1238
+        ],
+        [
+          0.9871,
+          0.5465
+        ],
+        [
+          0.2017,
+          0.6871
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "score": 1.274,
+      "note": "black sleeve, natural drawer - the variant's own photo, so the colour check (80 from the catalogue colour) does not apply; a faint haze where the print was, no shape",
+      "manual": true
+    },
+    {
+      "sku": "30240063582",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240063582_1716543683_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0077,
+          0.2462
+        ],
+        [
+          0.7235,
+          0.1231
+        ],
+        [
+          0.9876,
+          0.5415
+        ],
+        [
+          0.2068,
+          0.6805
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "score": 1.255,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240064582",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240064582_1716543704_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0086,
+          0.2388
+        ],
+        [
+          0.7254,
+          0.1241
+        ],
+        [
+          0.9847,
+          0.5412
+        ],
+        [
+          0.1977,
+          0.6797
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "score": 1.071,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    },
+    {
+      "sku": "30240067582",
+      "model": "30240060-85x85x27",
+      "p": "3/0/30240067582_1716543725_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "status": "doubtful",
+      "quad": [
+        [
+          0.0178,
+          0.2458
+        ],
+        [
+          0.712,
+          0.1238
+        ],
+        [
+          0.9851,
+          0.5306
+        ],
+        [
+          0.2141,
+          0.6824
+        ]
+      ],
+      "face": [
+        85,
+        85
+      ],
+      "max": [
+        70,
+        70
+      ],
+      "score": 1.203,
+      "note": "grid right on the face; the cleaning leaves a small coloured or grey dot where the knocked-out letters of the eco block were (unmasked islands inside the print, blurred by the fill) - engine; set ok once the engine fills enclosed islands"
+    }
+  ],
+  "skipped": [
+    {
+      "sku": "30240000302",
+      "model": "30240000-49x49x34",
+      "reason": "review 2026-12-11: face and product right, but the yellowish anti-aliased outline of \"Rome eco\" stays readable on the white board at full size, plus a bright blob where the eco block was (30240040302, same board, is much fainter and stays ok)",
+      "p": "3/0/30240000302_1716543324_1.jpg",
+      "placement": "OUTSIDE_LID",
+      "quad": [
+        [
+          0.0107,
+          0.1513
+        ],
+        [
+          0.7219,
+          0.008
+        ],
+        [
+          0.986,
+          0.4211
+        ],
+        [
+          0.24,
+          0.575
+        ]
+      ],
+      "face": [
+        49,
+        49
+      ],
+      "max": [
+        40,
+        40
+      ]
+    }
+  ]
+}

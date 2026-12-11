@@ -1,0 +1,14 @@
+{
+  "family": "Bombay",
+  "ref": "0/1/01970121102_1710553451_1.jpg",
+  "entries": [
+    {"sku":"01970121102","model":"01970121-87x91x35","p":"0/1/01970121102_1710553451_1.jpg","placement":"INSIDE_LID","status":"ok","corners":[[10.8,6.6],[56,6.2],[55,55.6],[11.3,57.2]],"quad":[[0.108,0.066],[0.56,0.062],[0.55,0.556],[0.113,0.572]],"face":[78,80],"max":[70,60],"inset":0.18,"note":"the family reference: corners read by hand on a brightened zoom - the satin pad ends where its pillow folds end (x 56 %), the dark band right of it is the lid's inner side wall; refining jumped to the lid frame; inset 0.18 keeps the satin sheen above the print out of the mask; review 2026-12-11: clean at full size (a pin-point red and yellow dot only at 2x zoom)","manual":true},
+    {"sku":"01970201102","model":"01970201-190x193x35","p":"0/1/01970201102_1710553462_2.jpg","placement":"INSIDE_LID","status":"ok","corners":[[4.5,6],[57,5.5],[56,60.5],[5,63]],"quad":[[0.045,0.06],[0.57,0.055],[0.56,0.605],[0.05,0.63]],"face":[182,180],"max":[90,90],"inset":0.27,"note":"empty open box, corners read by hand on a brightened zoom (the satin pillow folds end at x 57 %); inset 0.27 keeps the satin sheen above the print out of the mask; checked: grid on the face, cleaned without a trace","manual":true}
+  ],
+  "skipped": [
+    {"sku":"01970021102","model":"01970021-46x53x35","reason":"review 2026-12-11: the end of westpack.com (\".com\") stays as a ghost and the satin shows tile-shaped dashes where Bombay was, at insets 0.03, 0.07, 0.12 and 0.18 (0.12 and 0.18 also leave the B and y); low-resolution photo, right edge of the face not visible","p":"0/1/01970021102_1710553373_2.jpg"},
+    {"sku":"01970091102","model":"01970091-220x55x22","reason":"review 2026-12-11: a gold speck of westpack.com stays and the fold line under westpack.com is erased over half its length (it ends abruptly); a quad with the bottom edge raised to the fold (insets 0, 0.01, 0.03) still broke the line and left the speck","p":"0/1/01970091102_1710553379_1_1.jpg"},
+    {"sku":"01970101102","model":"01970101-75x50x34","reason":"review 2026-12-11: the I'm runs under the lid frame (the top of the face is hidden), and cleaning smears the frame's inner edge on the left and erases the seam under westpack.com on its left two thirds (inset 0.03); at 0.07 and 0.12 the satin keeps tile-shaped dashes and 0.12 leaves the I'm","p":"0/1/01970101102_1710553445_1.jpg"},
+    {"sku":"01970171102","model":"01970171-45x53x30","reason":"review 2026-12-11: the transferred quad runs over the seam/fold at the bottom and the frame on the left (bottom-right corner below the hinge); cleaning leaves tile-shaped dashes across the satin where Bombay was and breaks the seam line, at insets 0.03, 0.07 and 0.12","p":"0/1/01970171102_1710553457_1.jpg"}
+  ]
+}

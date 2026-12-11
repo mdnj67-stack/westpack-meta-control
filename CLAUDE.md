@@ -554,10 +554,20 @@ store page. The 3D files (`scene.js`, `textures.js`, `vendor/`) are still in the
   pixels. Product photos only, fixed widths, public, edge-cached a year.
 - **The store has no true product colour** (module surface colours are foil-preview values, swatches generic), so
   `tools/logo-studio/sample-colours.js` reads each colour off its packshot for the colour dots.
-- 23 families in the studio: 20 jewellery series, the bag, Monaco, the magnetic gift box. Not yet: Sofia, Bombay,
-  Baltimore, Montreal (inside-lid photos), Melbourne, Paris (round), Copenhagen, Copenhagen Open. Each family shows its
-  one reference photo; another colour or size is labelled ("Fotoet viser ..."). Next: carry the corners to the other
-  colours' and sizes' photos (same studio angle per series).
+- **Every variant on its own photo, where one passes review** (2026-12-11): 331 of 691 variants in 29 of 32 families.
+  `tools/logo-studio/photo-kit.js` (gallery / transfer / grid / refine / qa / merge) carries a reference's corners to the
+  matching shot of each other variant, and `tools/logo-studio/families/<family>.json` holds each variant's status
+  (ok / doubtful / skipped with a reason). **`merge` takes only ok entries.** It refuses a photo not named after its
+  variant's sku, and a face or max that differs from the module print. Never use another colour's or size's photo.
+  Measured and reviewed by agents (workflow `logo-studio-photos`). The reviewers threw out 200 entries, mostly for
+  cleaning residue. `LOGO_STUDIO_ENGINE=<file>` makes `qa` render with another copy of the engine.
+- **15 of the 23 original references were off by 2-18 %** (Rio 18.5 %, the bag 13.4 %, New York 12.1 %, Frankfurt
+  9.8 %): the kit's self-check found them. Check a hand-measured face against a re-measure before trusting it.
+- A variant without its own photo shows the same colour in another size, else the same size in another colour,
+  labelled "Fotoet viser ...". Still without any photo: Copenhagen ECO, Paris, Baltimore.
+- A sharper `cleanPhoto` (float normalised convolution instead of reading a blurred canvas back, enclosed islands filled,
+  the foil's halo subtracted as a ring profile) was judged 49 better / 0 worse on a 72-photo regression set but is
+  1.45x slower. It is not live yet (the regression set: the workflow's scratch `engine/regset.json`).
 - The preflight never refuses a logo and never warns about a typed name (the studio's own typefaces). The site's
   words: one colour, no gradients, designers check every logo and send a digital proof before production.
 - Bulk-buy listings and advent calendars are not offered (`rules.offered`). The Signup Lab excludes `/logo-studio`.

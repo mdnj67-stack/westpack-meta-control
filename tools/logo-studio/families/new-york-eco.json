@@ -1,0 +1,9 @@
+{
+  "family": "New York ECO",
+  "ref": "3/0/30150150102_1710562035_1_1.jpg",
+  "entries": [
+    {"sku":"30150150102","model":"30150150-110x110x70","p":"3/0/30150150102_1710562035_1_1.jpg","placement":"OUTSIDE_LID","status":"ok","corners":[[1,30],[55,1.5],[98.5,35.5],[43.1,65]],"quad":[[0.01,0.27],[0.5451,0.0163],[0.9998,0.3471],[0.431,0.65]],"face":[110,110],"max":[90,90],"note":"reference re-measured 2026-12-11: stored was off by 12.1 %; checked against the stored face at full size with the largest print area; corners read by hand off the grid (the stored reference put the front corner 10 % too high), refined, moved 2.9 %; print scale 0.86 on the same size; 2 edge(s) too faint to refine; 11/12: the left corner set back by hand to the lid's own corner (1.0 %, 27.0 %) - refining had pushed it 2.2 % past the lid, off the photo; checked by eye: the grid lies on the lid, the name straight, no trace of the demo print at full size with the island/donor fix to photo-engine.js (the current engine leaves dark specks)","manual":true,"remeasured":true}
+  ],
+  "skipped": [
+  ]
+}

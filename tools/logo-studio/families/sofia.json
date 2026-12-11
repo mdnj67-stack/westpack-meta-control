@@ -1,0 +1,20 @@
+{
+  "family": "Sofia",
+  "ref": "0/1/01930170102_10.jpg",
+  "entries": [
+    {"sku":"01930020102","model":"01930020-60x53x47","p":"0/1/01930020102_04.jpg","placement":"INSIDE_LID","status":"ok","quad":[[0.1782,0.2845],[0.4077,0.1657],[0.5079,0.5711],[0.3095,0.677]],"face":[45,42],"max":[28,28],"inset":0,"note":"front shot read by hand and refined; review 2026-12-11: inset 0 (not -0.04) - at -0.04 the mask reached over the velour rim and blurred the pad's rounded corner and edge; at 0 the S is still removed (checked at gain 1.6) and the edge stays","manual":true},
+    {"sku":"01930120102","model":"01930120-92x92x40","p":"0/1/01930120102_01.jpg","placement":"INSIDE_LID","status":"ok","quad":[[0.2188,0.2665],[0.5,0.1088],[0.4867,0.4106],[0.1958,0.5524]],"face":[75,81],"max":[55,55],"note":"affine, IoU 0.97, print 0.85 x1.03; 2 edge(s) too faint to refine; checked by hand: grid on the face, cleaned without a trace","manual":true},
+    {"sku":"01930120342","model":"01930120-92x92x40","p":"0/1/01930120342_05.jpg","placement":"INSIDE_LID","status":"ok","quad":[[0.1125,0.2941],[0.4227,0.1577],[0.5199,0.561],[0.2273,0.713]],"face":[75,81],"max":[55,55],"note":"front shot read by hand and refined; the 3/4 shot carries gold on rose satin, which the engine cannot clean","manual":true},
+    {"sku":"01930170102","model":"01930170-72x72x40","p":"0/1/01930170102_10.jpg","placement":"INSIDE_LID","status":"doubtful","quad":[[0.2058,0.2603],[0.4956,0.1203],[0.4861,0.4058],[0.2006,0.5446]],"face":[56,62],"max":[45,40],"note":"the family reference (the face is right, and transfer carries it), but the dim gold westpack.com line stays as a faint trace after cleaning on _10, _05 and _01 alike: not for a customer until the engine takes dim print","manual":true},
+    {"sku":"01930170342","model":"01930170-72x72x40","p":"0/1/01930170342_05.jpg","placement":"INSIDE_LID","status":"ok","corners":[[14,29.5],[42,17.5],[54.5,52.5],[26.5,68]],"quad":[[0.1209,0.3014],[0.4062,0.1683],[0.5467,0.5477],[0.2626,0.6838]],"face":[56,62],"max":[45,40],"note":"front shot with the silver demo print: the 3/4 shot (_02) has a gold print on rose satin that the engine cannot tell from the twill (spread 50, T 171)","manual":true}
+  ],
+  "skipped": [
+    {"sku":"01930020342","model":"01930020-60x53x47","reason":"gold demo print on rose satin: the engine leaves parts of it (tried _05 front and the 3/4 shots; T from the twill spread is too high)","p":"0/1/01930020342_05.jpg"},
+    {"sku":"01930020562","model":"01930020-60x53x47","reason":"gold demo print on beige satin: the engine leaves the S and the crown of the f (tried _10_1; the 3/4 shots show the lid edge-on)","p":"0/1/01930020562_10_1.jpg"},
+    {"sku":"01930020352","model":"01930020-60x53x47","reason":"the lid rim hides the left of the demo print on every photo (_01, _04), and the faint gold that shows is left behind by the engine","p":"0/1/01930020352_01.jpg"},
+    {"sku":"01930170352","model":"01930170-72x72x40","reason":"pale gold on cream satin: \"I'm\" and the top of \"ia\" stay after cleaning at every inset tried (_01, _03 are the same set-up)","p":"0/1/01930170352_03.jpg"},
+    {"sku":"01930120352","model":"01930120-92x92x40","reason":"review 2026-12-11: pale silver on cream satin - a ghost of the S tail and of westpack.com stays after cleaning at insets 0, 0.03, 0.07 and 0.12 (0.12 leaves westpack.com whole); _01 and _02 carry gold on cream, which the engine cannot clean either","p":"0/1/01930120352_03.jpg"},
+    {"sku":"01930120562","model":"01930120-92x92x40","reason":"review 2026-12-11: cleaning leaves a blue-grey disc in the middle of the face where the copper glinted (insets 0.03, 0.07, 0.12 alike), plus faint copper specks of westpack.com; the name also renders greyish against the dark copper calibration","p":"0/1/01930120562_03.jpg"},
+    {"sku":"01930170562","model":"01930170-72x72x40","reason":"review 2026-12-11: cleaning leaves a yellow-green blob at the end of the S tail and a brown dot at westpack.com (insets -0.02, 0, 0.03, 0.07 alike); the name also renders greyish against the dark copper calibration","p":"0/1/01930170562_06.jpg"}
+  ]
+}

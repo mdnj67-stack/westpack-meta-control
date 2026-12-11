@@ -27,14 +27,18 @@
       const len = Math.hypot(Q[0] - P[0], Q[1] - P[1]), ux = (Q[0] - P[0]) / len, uy = (Q[1] - P[1]) / len;
       let nx = -uy, ny = ux;
       if ((cx - (P[0] + Q[0]) / 2) * nx + (cy - (P[1] + Q[1]) / 2) * ny < 0) { nx = -nx; ny = -ny; } // n points inwards
-      const R = (opts.search || 2.5) / 100 * S;
+      const R = (opts.search || 2.5) / 100 * S, B = opts.baseline || 1;
       const pts = []; const gs = [];
       for (let t = 0.12; t <= 0.88; t += 0.02) {
         const px = P[0] + (Q[0] - P[0]) * t, py = P[1] + (Q[1] - P[1]) * t;
         let best = -1, bs = 0;
         for (let s = -R; s <= R; s += 0.5) {
           const x = px + nx * s, y = py + ny * s;
-          const gv = Math.abs(at(x + nx, y + ny) - at(x - nx, y - ny));
+          // the step across the edge; opts.baseline > 1 averages a few px either side, which finds a soft fold (a lid's
+          // top against its own side, both black) that a one-pixel step loses in the board's grain
+          let gv;
+          if (B <= 1) gv = Math.abs(at(x + nx, y + ny) - at(x - nx, y - ny));
+          else { let a = 0, b = 0; for (let k = 1; k <= B; k++) { a += at(x + nx * k, y + ny * k); b += at(x - nx * k, y - ny * k); } gv = Math.abs(a - b) / B; }
           if (gv > best) { best = gv; bs = s; }
         }
         if (px < 2 || py < 2 || px > W - 3 || py > H - 3) continue;
@@ -45,10 +49,17 @@
       const fit = (P2) => { const n = P2.length, mx = P2.reduce((s, p) => s + p[0], 0) / n, my = P2.reduce((s, p) => s + p[1], 0) / n; let sxx = 0, sxy = 0, syy = 0; for (const [x, y] of P2) { sxx += (x - mx) ** 2; sxy += (x - mx) * (y - my); syy += (y - my) ** 2; } const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); return { mx, my, dx: Math.cos(th), dy: Math.sin(th) }; };
       const dist = (l, [x, y]) => Math.abs((x - l.mx) * l.dy - (y - l.my) * l.dx);
       let line = null;
-      if (med > 5 && pts.length >= 8) {
-        let l = fit(pts); let inl = pts.filter((p) => dist(l, p) < 3); if (inl.length >= 6) l = fit(inl);
-        inl = pts.filter((p) => dist(l, p) < 1.6); if (inl.length >= 6) l = fit(inl);
-        line = l; report.push({ edge: e, strength: Math.round(med), used: inl.length });
+      // an edge is taken when its step is clear (median above minStrength, 5 by default), or - with opts.collinear -
+      // when a fainter step (white on white) still lines up: most points within 1.6 px of one line
+      let l0 = null, inl0 = [];
+      if (pts.length >= 8) {
+        l0 = fit(pts); inl0 = pts.filter((p) => dist(l0, p) < 3); if (inl0.length >= 6) l0 = fit(inl0);
+        inl0 = pts.filter((p) => dist(l0, p) < 1.6); if (inl0.length >= 6) l0 = fit(inl0);
+      }
+      const minS = opts.minStrength ?? 5;
+      const weakOk = opts.collinear && l0 && med > 1.5 && inl0.length >= Math.max(8, pts.length * (opts.collinear === true ? 0.7 : opts.collinear));
+      if (l0 && (med > minS || weakOk)) {
+        line = l0; report.push({ edge: e, strength: Math.round(med), used: inl0.length, of: pts.length, ...(med > minS ? {} : { weak: true }) });
       } else {
         line = { mx: P[0], my: P[1], dx: ux, dy: uy }; report.push({ edge: e, strength: Math.round(med), kept: "rough" });
       }

@@ -1,0 +1,11 @@
+{
+  "family": "Baltimore",
+  "entries": [
+  ],
+  "skipped": [
+    {"sku":"01900100102","model":"01900100-50x53x42","reason":"one old low-resolution open-lid shot (_1710515288): the lid rim hides the top and left of the demo print and of the face, so neither the face nor a clean result can be had","p":"0/1/01900100102_1710515288_1.jpg"},
+    {"sku":"01900170102","model":"01900170-58x66x27","reason":"one old low-resolution open-lid shot (_1710515295): the rim hides the corner of the pad the demo print runs under, and the engine leaves the thin WP outline (tried the rim-to-rim quad at inset -0.03 and the pad alone at -0.02)","p":"0/1/01900170102_1710515295_1.jpg"},
+    {"sku":"01900120102","model":"01900120-91x91x41","reason":"no photo shows the inside of the lid (open only a crack on _1710515291 and _1710515292)"},
+    {"sku":"01900021102","model":"01900021-48x53x40","reason":"no photo of its own in the store"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "family": "Montreal ECO",
+  "ref": "3/1/31840120102_1710548327_1_1.jpg",
+  "entries": [
+    {"sku":"31840120102","model":"31840121-100x100x41","p":"3/1/31840120102_1710548327_1_1.jpg","placement":"INSIDE_LID","status":"ok","corners":[[17.5,15.8],[64.5,10],[63.5,48],[19,52.5]],"quad":[[0.175,0.158],[0.645,0.1],[0.635,0.48],[0.19,0.525]],"face":[81,81],"max":[60,60],"note":"the family reference: corners read by hand on a brightened zoom (the leatherette panel inside the lid frame)","manual":true},
+    {"sku":"31840121802","model":"31840121-100x100x41","p":"3/1/31840121802_1710548340_1_1.jpg","placement":"INSIDE_LID","status":"ok","corners":[[18.8,18],[58.3,12.3],[57.9,48.2],[19.8,52.5]],"quad":[[0.188,0.18],[0.583,0.12300000000000001],[0.579,0.48200000000000004],[0.198,0.525]],"face":[81,81],"max":[60,60],"inset":0.12,"note":"empty open box, corners read by hand on a zoom (the transfer took the inner side wall into the face); inset 0.12: at 0.07 the pale westpack.com stayed","manual":true}
+  ],
+  "skipped": [
+    {"sku":"31840020102","model":"31840021-62x62x55","reason":"the lower part of the lid face is hidden behind the ring pillow and the I'm runs under the panel border; the demo print sits high above the pillow, so a logo centred on the face would be drawn over the pillow (the studio has no occlusion)","p":"3/1/31840020102_1710548253_2.jpg"},
+    {"sku":"31840021802","model":"31840021-62x62x55","reason":"the lower part of the lid face is hidden behind the ring pillow on every open shot (_01, _1710548264); same reason as the black ring box","p":"3/1/31840021802_1710548264_1.jpg"},
+    {"sku":"31840150102","model":"31840150-125x115x87","reason":"the lower part of the lid face is hidden behind the watch pillow on every open shot (_01, _1710548353): the face [93,103] centres at the pillow's top, so a logo would be drawn over it","p":"3/1/31840150102_01.jpg"},
+    {"sku":"31840151802","model":"31840150-125x115x87","reason":"the lower part of the lid face is hidden behind the watch pillow (same as the black one), and the engine left most of the pale gold Montreal on cream velour","p":"3/1/31840151802_1710548366_1_1.jpg"},
+    {"sku":"31840101802","model":"31840101-85x55x55","reason":"the lower part of the lid face is hidden behind the ring rolls from about half its height on every open shot (_01, _1710548315, _1710548316, _1710548317)","p":"3/1/31840101802_1710548315_1_1.jpg"}
+  ]
+}

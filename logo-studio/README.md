@@ -43,17 +43,19 @@ dets billeder (ingen CORS). Ruten henter kun produktfotos fra `westpack.b-cdn.ne
 
 ## Hvad der er med nu
 
-23 familier har et opmålt foto: 20 smykkeæskeserier, luksusbæreposen, Monaco ECO og luksusgaveæsken med
-magnetlukning. Disse er ikke med endnu:
-- velouræskerne Sofia, Bombay, Baltimore og Montreal, der trykkes indeni låget;
-- de runde Melbourne og Paris;
-- Copenhagen og Copenhagen Open.
+331 af 691 varianter (model × farve) vises på deres **eget** foto, fordelt på 29 af 32 familier (11/12/2026). Hver
+variant er målt op på sit eget produktfoto, og hver måling er gennemgået af en anden agent på fuld størrelse: rigtig
+farve og størrelse, nettet på trykfladen, og intet spor af demotrykket efter rensningen. 200 målinger blev smidt ud i
+gennemgangen, mest fordi rensningen efterlod et spor. De kommer tilbage, når rensningen bliver skarpere.
 
-Hver familie har i dag ét foto, i den farve og størrelse fotoet viser. Vælger kunden en anden farve eller størrelse,
-står der under navnet, hvad fotoet viser. Trykket, folien og målene følger altid den valgte vare.
+Vælger kunden en variant uden eget foto, vises det nærmeste: samme farve i en anden størrelse, ellers samme størrelse
+i en anden farve. Under navnet står der, hvad fotoet viser. Trykket, folien og målene følger altid den valgte vare.
 
-**Næste skridt:** Westpack fotograferer hver serie fra samme vinkel. Derfor kan lågets hjørner overføres fra
-referencefotoet til fotoene af de andre farver og størrelser, så kunden ser præcis den valgte farve.
+Endnu uden foto: Copenhagen ECO, Paris og Baltimore. Få varianter har foto i Monaco ECO (3/31), Santorini ECO (3/18),
+Luksusgaveæsken med magnetlukning (3/24), Melbourne ECO (1/15) og Rome ECO (4/19).
+
+**Næste skridt:** en skarpere rensning, som er klar men ikke sat i drift. Den var bedre på 49 af 72 testfotos og ringere
+på ingen, men 45 % langsommere. Derefter en ny gennemgang af de udsmidte varianter.
 
 ## Sådan kommer siden på webshoppen
 
@@ -77,9 +79,16 @@ node --test tests/logo-studio.test.js
 
 - `build-catalogue.js` læser butikken og logomodulet (ca. 10 minutter).
 - `sample-colours.js` aflæser varernes farver fra produktfotoene (farveprikkerne).
-- `node tools/logo-studio/measure-photos.js --review=<mappe>` måler fotoene op igen ud fra de grove hjørner i
-  `tools/logo-studio/photo-corners.json`. Gennemsynsbillederne viser lågets net og det gule maks-felt, som skal ligge
-  over demotrykket. Et nyt foto af en serie får nye grove hjørner, aflæst på et net med 5 % mellem linjerne.
+- Fotoene måles op med `tools/logo-studio/photo-kit.js`. Hver familie har sin egen fil i `tools/logo-studio/families/`
+  med en status pr. variant: ok, tvivlsom eller sprunget over, med grunden. Kun ok kommer med på siden.
+  - `gallery --family="Boston ECO"`: alle varianters fotos som kontaktark.
+  - `transfer --family=...`: overfører referencefotoets hjørner til det tilsvarende foto af hver anden variant.
+  - `grid --p=<foto>`: et net med 5 % mellem linjerne, til at aflæse hjørner med øjet.
+  - `refine --file=...`: snapper aflæste hjørner til kanterne.
+  - `qa --file=... --out=<mappe> [--full]`: renser og præger hvert foto med sidens egen kode, så det kan bedømmes.
+  - `merge [--dry]`: samler familiefilerne i `data/photos.json`. Den afviser et foto, der ikke er variantens eget, og
+    et trykfelt, der afviger fra logomodulet.
+  - `LOGO_STUDIO_ENGINE=<fil>` får `qa` til at rense med en anden udgave af rensemotoren, så to udgaver kan sammenlignes.
 
 Mappen indeholder stadig den første udgave af studiet i 3D (`scene.js`, `textures.js`, `vendor/`). Siden bruger den
 ikke.

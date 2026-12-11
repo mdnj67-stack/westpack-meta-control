@@ -202,3 +202,59 @@ test("a typed name is never warned about; an uploaded logo is", () => {
   assert.deepEqual(rules.preflight(thin, 40, "metallic", { source: "text" }), []);
   assert.ok(rules.preflight(thin, 40, "metallic", { source: "upload" }).length >= 2);
 });
+
+// tools/logo-studio/photo-kit.js carries each family's reference face onto every variant's own photo; its family files
+// are merged into photos.json, and the merge is where a wrong photo or a wrong print face is stopped.
+const kit = require(path.join(ROOT, "tools", "logo-studio", "photo-kit-lib.js"));
+
+test("the photo kit's merge takes only ok entries, each with its own module print and its own photo", () => {
+  const m = catalogue.models.find((x) => x.id === "30280060-86x86x26");
+  const pr = m.prints.find((p) => p.placement === "OUTSIDE_LID");
+  const v = m.variants.find((x) => x.sku !== "30280060102");
+  const quad = [[0.01, 0.3], [0.6, 0.17], [0.98, 0.46], [0.35, 0.64]];
+  const good = { sku: v.sku, model: m.id, p: `3/0/${v.sku}_04.jpg`, placement: "OUTSIDE_LID", status: "ok", quad, face: pr.face, max: pr.max };
+  const docs = [{ file: "boston-eco.json", doc: { family: "Boston ECO", entries: [
+    good,
+    { ...good, sku: "30280060802", p: "3/0/30280060802_04.jpg", face: [50, 50] },              // another size's print face
+    { ...good, sku: "30280060342", p: "3/0/30280060802_04.jpg" },                              // another colour's photo
+    { ...good, sku: "30280068302", p: "3/0/30280068302_04.jpg", status: "doubtful" },          // not yet looked at
+    { ...good, sku: "30280060772", p: "3/0/30280060772_07.jpg", quad: [[0, 0], [1, 0], [1, 1]] },
+    { ...good },                                                                               // the same sku twice
+  ] } }];
+  const r = kit.mergeFamilies(photos, docs);
+  assert.deepEqual(r.photos[v.sku].find((e) => e.placement === "OUTSIDE_LID"), { p: good.p, quad, face: pr.face, max: pr.max, placement: "OUTSIDE_LID", ref: "Boston ECO" });
+  assert.equal(r.refused.length, 4, r.refused.join("\n"));
+  assert.deepEqual(r.photos["30280068302"], photos["30280068302"], "a doubtful entry is not merged");
+  assert.ok(r.refused.some((x) => /differ from the module/.test(x)));
+  assert.ok(r.refused.some((x) => /not named after the variant/.test(x)));
+  // the references stay unless a family file replaces them
+  for (const [sku, list] of Object.entries(photos)) if (sku !== v.sku) assert.deepEqual(r.photos[sku], list);
+});
+
+test("every family file the photo kit wrote holds only offered variants of its own family, with their own print", () => {
+  for (const { file, doc } of kit.familyDocs()) {
+    const fam = catalogue.families.find((f) => f.name === doc.family);
+    assert.ok(fam, `${file}: unknown family ${doc.family}`);
+    for (const e of doc.entries) {
+      assert.ok(["ok", "doubtful", "failed"].includes(e.status), `${file}: ${e.sku} status ${e.status}`);
+      if (!e.quad) continue;
+      const why = kit.checkEntry(e);
+      assert.equal(why, null, `${file}: ${why}`);
+      assert.ok(fam.models.includes(kit.modelOfSku(e.sku).id), `${file}: ${e.sku} is not a ${doc.family}`);
+    }
+    for (const s of doc.skipped || []) assert.ok(s.sku && s.reason, `${file}: a skipped variant needs its reason`);
+  }
+});
+
+test("the photo kit's judge fails a face whose demo print is missing, turned or off the middle", () => {
+  const base = { quad: [[0.01, 0.3], [0.6, 0.17], [0.98, 0.46], [0.35, 0.64]], iou: 0.9, moved: 0.01, settle: 0.002, outline: [true, true, true, false], edges: [{}, {}, {}, {}].map(() => ({ kept: false })) };
+  const good = { ...base, print: { corr: 0.85, corrFlip: 0.2, shift: [0.01, 0.01], scale: 1 } };
+  assert.equal(kit.judge(good, null, { sameModel: true }).status, "ok");
+  assert.equal(kit.judge({ ...base, print: { corr: 0.1, corrFlip: 0.05 } }).status, "failed");
+  assert.equal(kit.judge({ ...base, print: { corr: 0.5, corrFlip: 0.7, shift: [0, 0] } }).status, "failed");
+  assert.equal(kit.judge({ ...base, print: { corr: 0.85, corrFlip: 0.2, shift: [0.2, 0] } }).status, "failed");
+  // one faint edge between an outline corner and a found edge is fine; two are not
+  assert.equal(kit.judge({ ...good, edges: [{ kept: false }, { kept: false }, { kept: false }, { kept: true }] }).status, "ok");
+  assert.equal(kit.judge({ ...good, edges: [{ kept: false }, { kept: false }, { kept: true }, { kept: true }] }).status, "doubtful");
+  assert.equal(kit.judge({ ...good, print: { ...good.print, scale: 1.3 } }, null, { sameModel: true }).status, "doubtful");
+});
