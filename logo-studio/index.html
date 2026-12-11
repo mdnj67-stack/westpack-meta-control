@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logo studio – Westpack</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../signup/assets/fonts/fonts.css">
+<link rel="stylesheet" href="./studio.css">
+<style>
+  /* The page around the studio: what the store's CMS page gives it (Inter, white, the store's content width). On the
+     store the block below is all there is: the theme provides the rest. */
+  html, body { margin: 0; background: #fff; }
+  body { font-family: "WPS Inter", Inter, system-ui, sans-serif; }
+  .page { max-width: 1360px; margin: 0 auto; padding: 20px 24px 64px; }
+  @media (max-width: 860px) { .page { padding: 0 12px 48px; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <!-- This is the Magento CMS block, as it goes on the store page:
+       <div id="westpack-logo-studio"></div><script src="https://project-4fcxa.vercel.app/logo-studio/embed.js" async></script> -->
+  <div id="westpack-logo-studio"></div>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

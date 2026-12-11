@@ -28,7 +28,9 @@
     // the lapsed-customer survey (templates/customer-feedback-survey): a popup there takes the keyboard from an answer.
     // The page was …/customer-survey-2026, and since 25/11 …/customer-survey; this covers both. The new-customer
     // survey (templates/new-customer-survey, …/new-customer-survey-2026) is kept clear for the same reason.
-    /\/(new-)?customer-survey(-2026)?(\/|\.html|$)/i];
+    /\/(new-)?customer-survey(-2026)?(\/|\.html|$)/i,
+    // the Logo studio page (logo-studio/): a card over the 3D stage would cover the product being designed
+    /\/logo-studio(\/|\.html|$)/i];
 
   // One close means not now; a second means not this month; a third means leave them alone.
   const SUPPRESSION = { closedDays: [14, 45, 120], peekDismissedDays: 7, emailVisitorDays: 180 };

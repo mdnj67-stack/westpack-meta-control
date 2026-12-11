@@ -522,6 +522,41 @@ klaviyo-reconcile,funnel-store}.js`, the `signup-product-panel` in `index.html`,
   `BLOB_READ_WRITE_TOKEN` (local file `data/signup-control.json`), and `tmp/playwright-runner/signup-lab-check.js`
   (all three views and Signup forms, desktop and phone, one page load each, staging changed and put back).
 
+## Logo studio - the customer's logo in 3D on anything we can print (2026-12-11)
+
+Asked for as "et ægte logo studio som en seperat magento page ... vælge specifikke fx smykkeæsker fx boston ... se den i
+en noget ala en 3d version ... skifte over til forskellige miljøbilleder. Det vigtige er jo at det et ting vi rent faktisk
+kan producere", then "alle smykkeæske serierne ... De mest populære pose og det mest populære gaveæsker". `logo-studio/`
+(README in Danish), a static page any store page loads with one line (`embed.js`; CORS header in `vercel.json`), three.js
+0.170 vendored in `logo-studio/vendor/` (no npm). Tests: `tests/logo-studio.test.js`. Not yet on a store page.
+
+- **What can be produced comes from the store's own logo module.** Every product page carries
+  `x-data="initLogoModule({...})"`: `printOptionsData` (placements OUTSIDE_LID / INSIDE_LID / FRONTSIDE / BACKSIDE, price per
+  print), `productDefaults.clicheN` (print face `box_width`/`box_height`, `maxWidth`/`maxHeight`, `recWidth` in mm),
+  `colorOptionsData` (the product's foils, per surface: DEFAULT, PLASTIC, WOOD, BAGS, SATIN ...), `minClicheWidth`,
+  `numFreePrints`, `tierPrices`, `startQty`. `tools/logo-studio/build-catalogue.js` copies it into
+  `logo-studio/data/catalogue.json` (one page per model and size, ~200; the variant call
+  `meilisearch/product/ajaxvariant/?sku=` per colour for production times). Velour boxes (Sofia, Baltimore) can only be
+  printed inside the lid; the studio opens them.
+- **The store has no true product colour.** The module's `color_outside` is a foil-preview surface (every Copenhagen lid
+  "#ffffff", brown Berlin "#211f1f") and the colour swatch icons are generic per code. `tools/logo-studio/sample-colours.js`
+  reads each colour off the packshot (k-means, the group nearest the description's colour word); white and near-white
+  products keep the description's colour. The lighting is calibrated so a lid top renders at that colour within ~2 %
+  (`SETS` in `scene.js`); foil, gloss and metal rims get their brightness from `envMapIntensity`, not from the room.
+- **Seven constructions, built from the product's mm** (`rules.SERIES`, `scene.js` builders): lidbase, round, hinged
+  (one rounded block per half cut by a clipping plane at the seam, a dark gasket in the gap), book (magnetic flap),
+  drawer, bag (gusset fold, woven handles), tent (Monaco, satin bow). Materials from the description
+  (`rules.materialOf`: plastic/leather/velour/wood/kraft/soft-touch, gloss, linen/structured, pearl, glitter, two-tone,
+  transparent lid, gold/silver rim, ribbon, handle).
+- **The preflight never refuses a logo.** One colour, no gradients and a digital proof checked by Westpack's graphic
+  designers are the site's own words; the 0.3 mm line / 0.4 mm gap figures are common hot-foil guidance and the page
+  says so. An uploaded logo is processed on the device and never sent (a test reads the source for it).
+- Bulk-buy listings ("Storkøb - ...") and advent calendars are not offered (`rules.offered`). The Signup Lab excludes
+  `/logo-studio` so the New Year card cannot cover the stage. Ordering stays on the product page: whether the studio can
+  put the design straight into the basket through the store's own module calls has not been investigated.
+- Checked in Playwright with requests to `http://studio.test/` answered from `logo-studio/` and the shared fonts only:
+  a local static server on the repo root was refused by the auto-mode classifier (it would serve `.env` and configs).
+
 ## Test suite status
 
 As of 2026-10-30, `node --test "tests/*.test.js"` (quoted so the shell does not expand the glob —
