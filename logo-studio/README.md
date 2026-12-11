@@ -1,43 +1,59 @@
 # Logo studio
 
-En side på webshoppen, hvor kunden vælger en smykkeæske, gaveæske eller bærepose, skriver sit navn eller lægger sit logo
-ind og ser det i folie i 3D: drej, zoom, åbn æsken, skift kulisse (studie, marmor, hør, egetræ, skifer). Bestillingen sker
-bagefter på varens egen side, i logomodulet.
+En side på webshoppen, hvor kunden vælger en smykkeæske, gaveæske eller bærepose og skriver sit navn eller lægger sit
+logo ind. Navnet eller logoet bliver præget i folie direkte på butikkens eget produktfoto af varen. Westpacks demotryk
+er fjernet fra fotoet, og kundens tryk ligger i lågets perspektiv og lys. Kunden ser stemplet blive presset ned, kan
+skifte folie og kan se sit logo på hele kollektionen på én gang. Bestillingen sker bagefter på varens egen side, i
+logomodulet.
 
 ## Det, kunden ser, kan produceres
 
 Alle valg kommer fra logomodulet på varens egen produktside, det samme som bestillingen bruger:
 
 - **Placeringer**: udenpå låget, indeni låget, for- og bagside, kun dem varen har.
-- **Logostørrelse**: varens største logo (fx 70 × 70 mm på Boston ECO til halskæde, 40 × 40 mm på Torino ECO) og den mindste
-  kliché (5 mm). Logoet kan ikke trækkes uden for trykfeltet.
-- **Folier**: præcis de folier, varen kan få. Plast-, træ- og poseudgaverne har hver deres sæt.
+- **Logostørrelse**: varens største logo (fx 70 × 70 mm på Boston ECO til halskæde) og den mindste kliché (5 mm).
+  Logoet kan ikke trækkes uden for trykfeltet.
+- **Folier**: præcis de folier, varen kan få.
 - **Pris, mindste antal og produktionstid** med nyt logo.
 
-Logoet vises, som en kliché kan trykke det: én farve og skarpe kanter. Tjekket siger, hvis logoet har flere farver,
-farveovergange, streger under ca. 0,3 mm eller mellemrum under ca. 0,4 mm. Grænserne er almindelige retningslinjer for
-foliepræg, ikke Westpacks egne, og siden siger det. Siden afviser aldrig et logo. Den gentager i stedet webshoppens eget
-løfte: grafikerne tjekker hvert logo og retter det gratis, og kunden får en digital korrektur før produktion.
+Logoet vises, som en kliché kan trykke det: én farve og skarpe kanter. Et uploadet logo bliver tjekket for flere
+farver, farveovergange og meget tynde streger og mellemrum. Grænserne er almindelige retningslinjer for foliepræg,
+ikke Westpacks egne. Et navn, der skrives i studiet, bliver ikke tjekket, fordi det sættes i studiets egne skrifttyper.
+Siden afviser aldrig et logo. Den gentager i stedet webshoppens eget løfte: grafikerne tjekker hvert logo og retter det
+gratis, og kunden får en digital korrektur før produktion.
 
 Et uploadet logo behandles på kundens egen enhed og sendes ingen steder.
 
-## Hvad der er med
+## Sådan bliver det til på fotoet
 
-Alle 29 smykkeæskeserier, i alle størrelser og farver. Dertil luksusbæreposen med vævet hank og de to mest bestilte
-gaveæsker, Monaco ECO og luksusgaveæsken med magnetlukning. "Mest bestilte" betyder webshopordrer de seneste 12 måneder.
-Ialt 184 modeller og 691 farver.
+1. **Lågets flade er målt op** på et studiefoto af hver serie (`data/photos.json`). Hjørnerne er angivet groft og
+   derefter snappet til de rigtige kanter, og trykfeltet kontrolleres mod demotrykket.
+2. **Demotrykket fjernes i browseren.** De pixels, der afviger fra lågets egen farve, bliver fyldt op fra den
+   omgivende flade, og fladens egen tekstur lægges tilbage ovenpå.
+3. **Folien kalibreres mod demotrykket.** Demotrykket er rigtig folie i præcis det lys, så kundens folie bliver lige så
+   lys som det.
+4. **Kundens tryk lægges på** med én perspektivtransformation og lag:
+   - folien;
+   - fladens eget lys og struktur;
+   - et lysglimt, der følger musen;
+   - en præget kant.
 
-Ikke med:
-- storkøbsvarerne, som er de samme æsker en gang til;
-- adventskalenderne;
-- Baltimore Love, som er hjerteformet.
+Fotoet hentes gennem `/api/logo-studio/photo`, fordi butikkens billed-CDN ikke tillader, at en side læser pixels fra
+dets billeder (ingen CORS). Ruten henter kun produktfotos fra `westpack.b-cdn.net/media/catalog/product/`.
 
-Hver serie er bygget i 3D ud fra varens mål. Der er syv konstruktioner: låg og bund, rund, hængslet, magnetlåg,
-skuffe, bærepose og Monacos telt med satinbånd.
+## Hvad der er med nu
 
-Farverne er aflæst fra varens eget produktfoto. Butikkens egne farvekoder passer ikke til æskerne: logomodulets
-overfladefarve er valgt til forhåndsvisning af folie, og farveprøverne er fælles for alle varer i samme farve.
-Hvide og meget lyse varer forsvinder i fotoets hvide baggrund. De får farven fra varebeskrivelsen.
+23 familier har et opmålt foto: 20 smykkeæskeserier, luksusbæreposen, Monaco ECO og luksusgaveæsken med
+magnetlukning. Disse er ikke med endnu:
+- velouræskerne Sofia, Bombay, Baltimore og Montreal, der trykkes indeni låget;
+- de runde Melbourne og Paris;
+- Copenhagen og Copenhagen Open.
+
+Hver familie har i dag ét foto, i den farve og størrelse fotoet viser. Vælger kunden en anden farve eller størrelse,
+står der under navnet, hvad fotoet viser. Trykket, folien og målene følger altid den valgte vare.
+
+**Næste skridt:** Westpack fotograferer hver serie fra samme vinkel. Derfor kan lågets hjørner overføres fra
+referencefotoet til fotoene af de andre farver og størrelser, så kunden ser præcis den valgte farve.
 
 ## Sådan kommer siden på webshoppen
 
@@ -49,13 +65,9 @@ Hvide og meget lyse varer forsvinder i fotoets hvide baggrund. De får farven fr
 <div id="westpack-logo-studio"></div><script src="https://project-4fcxa.vercel.app/logo-studio/embed.js" async></script>
 ```
 
-Siden henter alt andet selv. En ændring her slår igennem uden at røre Magento.
-
-Den første version er dansk og bruger DK-butikkens priser og produktsider.
+Forhåndsvisning: https://project-4fcxa.vercel.app/logo-studio
 
 ## Opdatering af varerne
-
-Kør begge scripts, når sortimentet, logomodulet eller produktfotoene ændrer sig, og deploy derefter:
 
 ```
 node tools/logo-studio/build-catalogue.js [--popularity=<fil.json>]
@@ -63,9 +75,11 @@ node tools/logo-studio/sample-colours.js
 node --test tests/logo-studio.test.js
 ```
 
-- **`build-catalogue.js`** læser butikken (ca. 10 minutter, to-tre kald ad gangen) og skriver `data/catalogue.json`.
-  Uden `--popularity` står familierne i alfabetisk rækkefølge. Popularitetsfilen indeholder salgstal og ligger aldrig i
-  repoet. Kataloget gemmer kun rækkefølgen.
-- **`sample-colours.js`** aflæser farverne fra produktfotoene. Det skal bruge Playwright i `tmp/playwright-runner`.
+- `build-catalogue.js` læser butikken og logomodulet (ca. 10 minutter).
+- `sample-colours.js` aflæser varernes farver fra produktfotoene (farveprikkerne).
+- `node tools/logo-studio/measure-photos.js --review=<mappe>` måler fotoene op igen ud fra de grove hjørner i
+  `tools/logo-studio/photo-corners.json`. Gennemsynsbillederne viser lågets net og det gule maks-felt, som skal ligge
+  over demotrykket. Et nyt foto af en serie får nye grove hjørner, aflæst på et net med 5 % mellem linjerne.
 
-Se forhåndsvisningen på https://project-4fcxa.vercel.app/logo-studio/.
+Mappen indeholder stadig den første udgave af studiet i 3D (`scene.js`, `textures.js`, `vendor/`). Siden bruger den
+ikke.

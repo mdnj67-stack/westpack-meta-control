@@ -200,7 +200,7 @@ function ridgeWidths(D, region, W, H, maxV = 1e8) {
   }
   if (!vals.length) return null;
   vals.sort((p, q) => p - q);
-  return Math.max(1, 2 * vals[Math.floor(vals.length * 0.02)] - 1);
+  return Math.max(1, 2 * vals[Math.floor(vals.length * 0.08)] - 1);
 }
 export function measure(mask) {
   const S = 600;

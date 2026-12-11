@@ -180,9 +180,11 @@
   // will be printed and says where detail is at risk. The line and gap figures are common hot-foil guidance, not a
   // Westpack production rule, and the page says so.
   const GUIDE = { foil: { line: 0.3, gap: 0.4 }, deboss: { line: 0.5, gap: 0.5 } };
-  // measure: { thinnestLinePx, smallestGapPx, widthPx, colours, gradientShare, hasPhoto } of the mask at print scale
-  function preflight(measure, widthMm, finish) {
+  // measure: { thinnestLinePx, smallestGapPx, widthPx, colours, gradientShare, hasPhoto } of the mask at print scale.
+  // A name typed in the studio is set in its own typefaces at a size the module allows: no line or gap to warn about.
+  function preflight(measure, widthMm, finish, opts = {}) {
     const out = [];
+    if (opts.source === "text") return out;
     const mmPerPx = widthMm / Math.max(1, measure.widthPx || 1);
     const g = finish === "deboss" ? GUIDE.deboss : GUIDE.foil;
     if (measure.colours > 1) out.push({ id: "colours", level: "note", value: measure.colours });

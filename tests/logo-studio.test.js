@@ -119,9 +119,12 @@ test("an uploaded logo is read on the device and sent nowhere", () => {
   const print = read("logo-studio/print.js");
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|navigator\.send/.test(print));
   const app = read("logo-studio/app.js");
+  // the page fetches its two data files and nothing else; photos come in as images
   const fetches = app.match(/fetch\([^)]*\)/g) || [];
-  assert.equal(fetches.length, 1);
-  assert.match(fetches[0], /catalogue\.json/);
+  assert.equal(fetches.length, 2);
+  for (const f of fetches) assert.match(f, /data\/(catalogue|photos)\.json/);
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read("logo-studio/photo-engine.js")));
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read("logo-studio/photo-stage.js")));
   // the shared link never carries an uploaded logo
   assert.match(app, /t: s\.mode === "text" \? s\.text : undefined/);
 });
@@ -134,7 +137,7 @@ test("the store can load the studio from this app: CORS on the studio's files", 
 });
 
 test("the studio's browser files parse", () => {
-  for (const f of ["app.js", "scene.js", "print.js", "textures.js", "rules.js", "embed.js"]) {
+  for (const f of ["app.js", "photo-engine.js", "photo-stage.js", "scene.js", "print.js", "textures.js", "rules.js", "embed.js"]) {
     execFileSync(process.execPath, ["--check", path.join(ROOT, "logo-studio", f)], { stdio: "pipe" });
   }
 });
@@ -149,4 +152,53 @@ test("the page keeps the theme's heading paint off and states what the proof pro
   // production time is production time, not delivery
   assert.match(app, /Produktionstid/);
   assert.ok(!/Leveringstid/.test(app));
+});
+
+const photos = JSON.parse(read("logo-studio/data/photos.json"));
+
+test("every measured photo belongs to a product in the catalogue and uses that product's own print face", () => {
+  const bySku = new Map();
+  for (const m of catalogue.models) for (const v of m.variants) bySku.set(v.sku, m);
+  assert.ok(Object.keys(photos).length >= 20);
+  for (const [sku, list] of Object.entries(photos)) {
+    const m = bySku.get(sku);
+    assert.ok(m, `${sku} is not in the catalogue`);
+    for (const e of list) {
+      assert.match(e.p, /^[0-9a-z_]\/[0-9a-z_]\/[\w.-]+\.jpe?g$/i);
+      assert.equal(e.quad.length, 4);
+      for (const [x, y] of e.quad) assert.ok(x > -0.25 && x < 1.25 && y > -0.25 && y < 1.25, `${sku}: corner off the photo`);
+      const p = m.prints.find((x) => x.placement === e.placement);
+      assert.ok(p, `${sku}: no ${e.placement} in the module`);
+      assert.deepEqual(e.face, p.face);
+      assert.deepEqual(e.max, p.max);
+    }
+  }
+});
+
+test("the photo route serves product photos only, at fixed widths", () => {
+  const { PATH, WIDTHS } = require(path.join(ROOT, "api", "logo-studio", "photo.js")).__internals;
+  assert.ok(PATH.test("3/0/30280060102_1710522019_1_1.jpg"));
+  for (const bad of ["../../etc/passwd", "https://evil/x.jpg", "3/0/x.html", "a/b/c/d.jpg", "", "3/0/x.jpg?u=1"]) assert.equal(PATH.test(bad), false, bad);
+  assert.deepEqual(WIDTHS, [400, 700, 1000, 1400, 2000]);
+  // the route refuses ".." even where the pattern would let it through
+  assert.match(read("api/logo-studio/photo.js"), /p\.includes\("\.\."\)/);
+});
+
+test("a homography lays the unit square on the measured corners", async () => {
+  const { homography, project, matrix3d, printQuad } = await import(require("url").pathToFileURL(path.join(ROOT, "logo-studio", "photo-engine.js")).href);
+  const q = [[10, 20], [110, 15], [120, 90], [5, 100]];
+  const H = homography(q);
+  [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => project(H, u, v)).forEach((c, i) => {
+    assert.ok(Math.abs(c[0] - q[i][0]) < 1e-6 && Math.abs(c[1] - q[i][1]) < 1e-6);
+  });
+  assert.match(matrix3d(q, 200, 100), /^matrix3d\(/);
+  // the print area sits in the middle of the face
+  const pq = printQuad({ quad: [[0, 0], [1, 0], [1, 1], [0, 1]], face: [100, 100] }, 1000, 1000, [40, 20], [0, 0]);
+  assert.deepEqual(pq.map((p) => p.map(Math.round)), [[300, 400], [700, 400], [700, 600], [300, 600]]);
+});
+
+test("a typed name is never warned about; an uploaded logo is", () => {
+  const thin = { widthPx: 600, thinnestLinePx: 1, smallestGapPx: 1, colours: 1, gradientShare: 0 };
+  assert.deepEqual(rules.preflight(thin, 40, "metallic", { source: "text" }), []);
+  assert.ok(rules.preflight(thin, 40, "metallic", { source: "upload" }).length >= 2);
 });
