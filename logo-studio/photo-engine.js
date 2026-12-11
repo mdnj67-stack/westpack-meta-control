@@ -106,16 +106,25 @@ export async function cleanPhoto(base, entry, width = 1400) {
     for (let p = 0; p < N; p++) {
       const i = p * 4;
       dist[p] = Math.sqrt((d[i] - med[0]) ** 2 + (d[i + 1] - med[1]) ** 2 + (d[i + 2] - med[2]) ** 2);
-      if (p % 3 === 0) ds.push(dist[p]);
+      // the spread is the face's own: a region reaching past the face (a negative inset) would bring the background in
+      if (p % 3 === 0 && inside(facePoly, (p % rw) + x0, ((p / rw) | 0) + y0)) ds.push(dist[p]);
     }
     ds.sort((a, b) => a - b);
-    const spread = ds[Math.floor(ds.length * 0.5)];
+    const spread = ds.length ? ds[Math.floor(ds.length * 0.5)] : 8;
     const T = Math.max(22, spread * 3.2 + 10);
     const mask = new Uint8Array(N);
     const lums = [];
-    // keepDark: something dark that crosses the face and belongs to the product (Monaco's satin ribbon) is not print
+    // keepDark: something dark that crosses the face and belongs to the product (Monaco's satin ribbon) is not print,
+    // and neither is the sheen along its edges: the dark pixels and a margin round them are kept as they are
     const keepDark = entry.keepDark || 0;
-    if (keepDark) for (let p = 0; p < N; p++) { const i = p * 4; if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] < keepDark) dist[p] = 0; }
+    const keep = new Uint8Array(N);
+    if (keepDark) {
+      for (let p = 0; p < N; p++) { const i = p * 4; if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] < keepDark) keep[p] = 1; }
+      const kr = Math.max(3, Math.round(W / 300));
+      const k2 = new Uint8Array(N);
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { if (!keep[y * rw + x]) continue; for (let dy = -kr; dy <= kr; dy++) for (let dx = -kr; dx <= kr; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < rw && yy < rh) k2[yy * rw + xx] = 1; } }
+      for (let p = 0; p < N; p++) if (k2[p]) dist[p] = 0;
+    }
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
       const p = y * rw + x;
       if (dist[p] > T && inside(areaPoly, x + x0, y + y0)) {
@@ -138,7 +147,8 @@ export async function cleanPhoto(base, entry, width = 1400) {
     const M = grow(mask, r + 2);
     // ---- fill: normalised convolution at two scales ----
     const holed = new ImageData(new Uint8ClampedArray(d), rw, rh);
-    for (let p = 0; p < N; p++) if (M[p]) holed.data[p * 4 + 3] = 0;
+    // the ribbon is left out of the surface estimate too, so its dark never bleeds into the fill
+    for (let p = 0; p < N; p++) if (M[p] || keep[p]) holed.data[p * 4 + 3] = 0;
     const hc = document.createElement("canvas"); hc.width = rw; hc.height = rh;
     hc.getContext("2d").putImageData(holed, 0, 0);
     const blurAt = (radius) => {
@@ -165,6 +175,55 @@ export async function cleanPhoto(base, entry, width = 1400) {
     let seed = 1;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
     const out = reg.data;
+    // ---- the smooth part of the fill: a harmonic surface (Laplace's equation) from the hole's edge ----
+    // A gloss lid carries a reflection that changes brightness across the print; an average of the surroundings leaves
+    // dark and light patches there, a harmonic fill carries the gradient straight through. Boundary = the surface-only
+    // blur (s1), so the edge's grain and glitter do not streak into the hole; solved coarse first, then refined.
+    const field = new Float32Array(N * 3);
+    for (let p = 0; p < N; p++) {
+      const i = p * 4, a1 = s1[i + 3] / 255, a2 = s2[i + 3] / 255, a3 = s3[i + 3] / 255;
+      const src = !M[p] || a1 > 0.35 ? s1 : a2 > 0.2 ? s2 : a3 > 0.02 ? s3 : null;
+      for (let ch = 0; ch < 3; ch++) field[p * 3 + ch] = src ? src[i + ch] : med[ch];
+    }
+    const holes = [];
+    for (let p = 0; p < N; p++) if (M[p]) holes.push(p);
+    if (holes.length) {
+      // coarse grid, 4 x 4 blocks
+      const F4 = 4, cw = Math.ceil(rw / F4), ch4 = Math.ceil(rh / F4), CN = cw * ch4;
+      const cm = new Uint8Array(CN), cf = new Float32Array(CN * 3), cn = new Float32Array(CN);
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const p = y * rw + x, q = ((y / F4) | 0) * cw + ((x / F4) | 0);
+        if (M[p]) { cm[q] = 1; continue; }
+        cn[q]++; for (let c3 = 0; c3 < 3; c3++) cf[q * 3 + c3] += field[p * 3 + c3];
+      }
+      for (let q = 0; q < CN; q++) if (cn[q]) for (let c3 = 0; c3 < 3; c3++) cf[q * 3 + c3] /= cn[q];
+      // blocks that are wholly hole start from the convolution fill
+      for (let y = 0; y < ch4; y++) for (let x = 0; x < cw; x++) { const q = y * cw + x; if (!cn[q]) { const p = Math.min(N - 1, (y * F4) * rw + x * F4); for (let c3 = 0; c3 < 3; c3++) cf[q * 3 + c3] = field[p * 3 + c3]; cm[q] = 1; } else if (cn[q] < F4 * F4 * 0.5) cm[q] = 1; }
+      const sor = (buf, mask, w, h, list, iters) => {
+        const om = 1.85;
+        for (let it = 0; it < iters; it++) for (const p of list) {
+          const x = p % w, y = (p / w) | 0;
+          const l = x > 0 ? p - 1 : p, r = x < w - 1 ? p + 1 : p, u = y > 0 ? p - w : p, dn = y < h - 1 ? p + w : p;
+          for (let c3 = 0; c3 < 3; c3++) {
+            const v = (buf[l * 3 + c3] + buf[r * 3 + c3] + buf[u * 3 + c3] + buf[dn * 3 + c3]) / 4;
+            buf[p * 3 + c3] += om * (v - buf[p * 3 + c3]);
+          }
+        }
+      };
+      const clist = []; for (let q = 0; q < CN; q++) if (cm[q]) clist.push(q);
+      sor(cf, cm, cw, ch4, clist, 260);
+      // up to full size: the coarse solution as the start inside the hole
+      for (const p of holes) {
+        const x = p % rw, y = (p / rw) | 0;
+        const fx = Math.min(cw - 1.001, Math.max(0, x / F4 - 0.5)), fy = Math.min(ch4 - 1.001, Math.max(0, y / F4 - 0.5));
+        const xi = fx | 0, yi = fy | 0, tx = fx - xi, ty = fy - yi;
+        for (let c3 = 0; c3 < 3; c3++) {
+          const a = cf[(yi * cw + xi) * 3 + c3], b = cf[(yi * cw + xi + 1) * 3 + c3], cc = cf[((yi + 1) * cw + xi) * 3 + c3], dd2 = cf[((yi + 1) * cw + xi + 1) * 3 + c3];
+          field[p * 3 + c3] = (a * (1 - tx) + b * tx) * (1 - ty) + (cc * (1 - tx) + dd2 * tx) * ty;
+        }
+      }
+      sor(field, M, rw, rh, holes, 90);
+    }
     for (let ty = 0; ty < rh; ty += T8) for (let tx = 0; tx < rw; tx += T8) {
       let any = false;
       for (let y = ty; y < Math.min(rh, ty + T8) && !any; y++) for (let x = tx; x < Math.min(rw, tx + T8); x++) if (M[y * rw + x]) { any = true; break; }
@@ -174,12 +233,9 @@ export async function cleanPhoto(base, entry, width = 1400) {
         const p = y * rw + x;
         if (!M[p]) continue;
         const i = p * 4;
-        const a1 = s1[i + 3] / 255, a2 = s2[i + 3] / 255, a3 = s3[i + 3] / 255;
         // getImageData hands back colour already divided by alpha: a blur of the holed image read this way is the
-        // normalised convolution itself (the mean of the surrounding surface), and alpha says how much surface it saw
-        const pick = (s) => [s[i], s[i + 1], s[i + 2]];
-        let base;
-        if (a1 > 0.35) base = pick(s1); else if (a2 > 0.2) base = pick(s2); else if (a3 > 0.02) base = pick(s3); else base = med;
+        // normalised convolution itself (the mean of the surrounding surface); it started the harmonic fill above
+        const base = [field[p * 3], field[p * 3 + 1], field[p * 3 + 2]];
         const di = ((dy0 + (y - ty)) * rw + (dx0 + (x - tx))) * 4;
         const tex = [d[di] - smooth[di], d[di + 1] - smooth[di + 1], d[di + 2] - smooth[di + 2]];
         out[i] = clamp(base[0] + tex[0], 0, 255);
